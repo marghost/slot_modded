@@ -75,8 +75,9 @@ Your games, saves, states and settings stay as they are.
 
 To go back, delete the new `System` folder and rename `System.old` back to `System`.
 
-If your card already runs the original slot 1.16.2, replacing only `System/slot` with the release's
-[`slot`](https://github.com/marghost/slot_modded/releases/latest/download/slot) file is enough.
+If your card already runs the original slot 1.16.2 or slot_modded v1.16.2-mod.x, replacing `System/slot` with the
+release's [`slot`](https://github.com/marghost/slot_modded/releases/latest/download/slot) file and the `System/web`
+folder with the zip's is enough. `System/web` is Gamebit's page.
 
 ## Fresh install
 
