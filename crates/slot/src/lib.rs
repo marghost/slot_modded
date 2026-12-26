@@ -26,6 +26,7 @@ pub mod crash;
 pub mod crash {
     pub fn install() {}
 }
+pub mod cheat_pages;
 pub mod drc;
 pub mod ds_view;
 pub mod editing;
@@ -68,7 +69,6 @@ pub mod server;
 pub mod session;
 pub mod shot_loader;
 pub mod shot_writer;
-pub mod cheat_pages;
 pub mod standby;
 pub mod state_writer;
 pub mod studio;
