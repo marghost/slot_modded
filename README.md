@@ -51,7 +51,8 @@ Everything technical lives in the wiki, one page per topic all the documentation
 | **Shelf memory** | Automatic: each shelf opens on the game you left it on, also after a restart |
 | **Faster scrolling** | Hold Left or Right for 2 s on a shelf of 60+ games: it moves 3 carts a step |
 | **Keep FF Pitch** | Settings: MENU → Gameplay → **Keep FF Pitch** (also in game: MENU → Settings → Gameplay), with Fast Forward Sound on. Fast-forward keeps the music at its normal pitch |
-| **Updates turned off** | MENU → System → Check for Updates is greyed out: the built-in updater would replace this fork with the original slot. Update from this page instead |
+| **BaseOS updates only** | MENU → System → **Check for Updates** updates BaseOS, never slot: the built-in slot update would replace this fork with the original slot. Update slot from this page instead |
+| **`_modded` boot logo** | Gamebit → Customization → Boot Logo shows it as the default; **Use slot_modded logo** brings it back |
 
 # Try this fork on your device
 

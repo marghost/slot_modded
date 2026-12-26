@@ -3,6 +3,18 @@
 Fork versions read `v<slot version>-mod.<feature>.<update>`: the first mod number goes up with new fork features, the
 second with upstream merges, fixes and small changes.
 
+## [1.16.2-mod.2.0](https://github.com/marghost/slot_modded/releases/tag/v1.16.2-mod.2.0) (marghost fork)
+
+Written by Claude Opus (AI), see the [Fork AI Disclosure](README.md#fork-ai-disclosure):
+
+- **Check for Updates** (MENU → System) works again, for BaseOS only. It reads "(slot update disabled)" over
+  "(BaseOS update enabled)": it offers BaseOS updates and never a slot update, which would replace this fork with the
+  original slot. Tested from BaseOS 1.3.0 to 1.7.2 on the RG35XXSP. The original picks each BaseOS release for its own
+  slot version, so a later BaseOS might expect a newer slot than this fork has.
+- **Gamebit** → Customization → Boot Logo shows the `_modded` logo as the default, and its button reads
+  **Use slot_modded logo**.
+- To update, copy the release's `System/slot` and `System/web` folder: Gamebit's page is in `System/web`.
+
 ## [1.16.2-mod.1.0](https://github.com/marghost/slot_modded/releases/tag/v1.16.2-mod.1.0) (marghost fork)
 
 Changes made in this fork since v1.7.0-mod.6.0 (2026-10-17). Written by Claude Opus (AI), see the
