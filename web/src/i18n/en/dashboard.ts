@@ -6,7 +6,7 @@ export default {
   bootLogoNote: 'A new logo shows on the second power-on. slot installs it during the first.',
   bootLogoDocs: 'Boot logo guide',
   bootLogoReplace: 'Replace',
-  bootLogoRestore: 'Use slot logo',
+  bootLogoRestore: 'Use slot_modded logo',
   wallpapers: 'Wallpapers',
   footerIconsPrefix: 'Platform icons courtesy of ',
   footerIconsSuffix: ' (CC BY 4.0).',
