@@ -1,76 +1,21 @@
+//! slot_modded: the button cheat sheet. The pages are built by the app from
+//! the user's own bindings; this draws one.
+
 use crate::draw::{Canvas, Draw, TexId, OUT_H};
-use crate::plate::{arrows_hint_face, blit, hint_face, UndoFace, HINT_EDGE, LEGEND_GAP};
+use crate::plate::{arrows_hint_face, blit, hint_face, UndoFace, HINT_EDGE};
+
+const LEGEND_GAP: f32 = 36.0;
 use crate::power_menu::MENU_INK;
 use crate::text::{draw_line, label_font, line_width};
 
+/// One page of the cheat sheet: a title, a chip and a line per button, and
+/// rows set apart under a rule.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CheatPage {
     pub title: &'static str,
-    pub rows: &'static [(&'static str, &'static str)],
-    pub after_rule: &'static [(&'static str, &'static str)],
+    pub rows: Vec<(String, String)>,
+    pub after_rule: Vec<(String, String)>,
 }
-
-pub const CHEAT_PAGES: [CheatPage; 4] = [
-    CheatPage {
-        title: "CAROUSEL",
-        rows: &[
-            ("Left / Right", "Browse games"),
-            ("Up / Down", "Jump to next letter"),
-            ("L1 / R1", "Switch shelf"),
-            ("Y", "Add / remove favorite"),
-            ("Tap A", "Resume last state"),
-            ("Hold A", "Start game fresh"),
-            ("START", "Pick emulator (GBA)"),
-            ("MENU", "Settings"),
-        ],
-        after_rule: &[],
-    },
-    CheatPage {
-        title: "IN GAME",
-        rows: &[
-            ("MENU", "In-game menu"),
-            ("Hold MENU", "Save state + eject"),
-            ("MENU x2", "Save state switcher"),
-            ("SEL+R1 / L1", "Save / load latest"),
-            ("Hold L2", "Rewind"),
-            ("Hold R2", "Fast-forward"),
-            ("R2 x2", "Lock fast-forward"),
-            ("Hold X / Y", "Turbo A / Turbo B"),
-            ("SELECT+MENU", "Link screen"),
-        ],
-        after_rule: &[],
-    },
-    CheatPage {
-        title: "SCREEN & SOUND",
-        rows: &[
-            ("SEL+Up/Down", "Brightness"),
-            ("SEL+Left/Right", "Blue light"),
-            ("SEL+B / A", "Prev / next shader"),
-            ("SEL+Y", "Color correction"),
-            ("SEL+L2 / R2", "GB palette (if on)"),
-            ("L1 / R1", "GB/GBC stretch / 1:1"),
-            ("VOL+ / VOL-", "Volume"),
-            ("VOL+ + VOL-", "Mute"),
-            ("SEL+VOL+/-", "Mute (alternate)"),
-        ],
-        after_rule: &[],
-    },
-    CheatPage {
-        title: "STATE SWITCHER",
-        rows: &[
-            ("Left / Right", "Browse states"),
-            ("A", "Load this state"),
-            ("Y", "Delete this state"),
-            ("X", "Undo save/load (30s)"),
-            ("B", "Back to game or menu"),
-            ("START", "Button cheat sheet"),
-        ],
-        after_rule: &[
-            ("Close lid", "Save state, screen off"),
-            ("Shut 3 min", "Power off, resumes"),
-            ("Hold POWER", "Power off"),
-        ],
-    },
-];
 
 pub const CHEAT_CHIP: [u8; 3] = [0xf6, 0xf4, 0xef];
 pub const CHEAT_CHIP_INK: [u8; 3] = [0x1a, 0x19, 0x17];
@@ -99,11 +44,14 @@ const CHIP_RADIUS: f32 = 5.0;
 /// The transparent cheat sheet for a canvas `w` wide: title, page dots, a chip
 /// per button with its action beside it, and the B / page legend. The menu
 /// ground is drawn under it, so it reads as one more settings page.
-pub fn cheat_sheet_face(page: usize, w: u32) -> UndoFace {
+pub fn cheat_sheet_face(pages: &[CheatPage], page: usize, w: u32) -> UndoFace {
     let h = OUT_H;
     let mut rgba = vec![0u8; (w * h * 4) as usize];
-    let page = page % CHEAT_PAGES.len();
-    let sheet = &CHEAT_PAGES[page];
+    if pages.is_empty() {
+        return UndoFace { rgba, w, h };
+    }
+    let page = page % pages.len();
+    let sheet = &pages[page];
 
     let title_w = width(sheet.title, CHEAT_TITLE_PX);
     text(
@@ -115,13 +63,13 @@ pub fn cheat_sheet_face(page: usize, w: u32) -> UndoFace {
         CHEAT_TITLE_PX,
         CHEAT_INK,
     );
-    dots(&mut rgba, w, page);
+    dots(&mut rgba, w, page, pages.len());
 
-    let (key_col, block) = cheat_columns();
+    let (key_col, block) = cheat_columns(pages);
     let left = ((w as f32 - block) / 2.0).round().max(0.0);
     let desc_x = left + key_col + CHEAT_GAP;
     let mut mid = FIRST_ROW;
-    for (key, what) in sheet.rows {
+    for (key, what) in &sheet.rows {
         row(&mut rgba, w, left, desc_x, mid, key, what);
         mid += PITCH;
     }
@@ -129,7 +77,7 @@ pub fn cheat_sheet_face(page: usize, w: u32) -> UndoFace {
         let y = (mid - PITCH / 2.0 + RULE_DROP).round() as u32;
         rule(&mut rgba, w, y, left as u32, (left + block) as u32);
         mid += 2.0 * RULE_DROP;
-        for (key, what) in sheet.after_rule {
+        for (key, what) in &sheet.after_rule {
             row(&mut rgba, w, left, desc_x, mid, key, what);
             mid += PITCH;
         }
@@ -163,9 +111,9 @@ pub fn cheat_chip_width(key: &str) -> f32 {
 
 /// The widest chip and the whole row block over every page, so the columns
 /// stay put while paging.
-pub fn cheat_columns() -> (f32, f32) {
+pub fn cheat_columns(pages: &[CheatPage]) -> (f32, f32) {
     let all = || {
-        CHEAT_PAGES
+        pages
             .iter()
             .flat_map(|p| p.rows.iter().chain(p.after_rule.iter()))
     };
@@ -212,11 +160,11 @@ fn chip(rgba: &mut [u8], w: u32, x: f32, mid: f32, key: &str) {
     );
 }
 
-fn dots(rgba: &mut [u8], w: u32, page: usize) {
-    let n = CHEAT_PAGES.len() as f32;
+fn dots(rgba: &mut [u8], w: u32, page: usize, count: usize) {
+    let n = count as f32;
     let total = n * DOT + (n - 1.0) * DOT_GAP;
     let mut cx = (w as f32 - total) / 2.0 + DOT / 2.0;
-    for i in 0..CHEAT_PAGES.len() {
+    for i in 0..count {
         let alpha = if i == page { 1.0 } else { DOT_DIM };
         let r = DOT / 2.0;
         for y in (DOTS_MID - r - 1.0) as i32..=(DOTS_MID + r + 1.0) as i32 {

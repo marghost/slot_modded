@@ -3,6 +3,9 @@ use crate::{Btn, Millis, RawEvent};
 pub const SELECT_CHORD_MS: Millis = 600;
 
 pub const SELECT_TAP_MS: Millis = 50;
+pub const SELECT_HOLD_MS: Millis = 600;
+pub const FAVORITE_HOLD_MS: Millis = 485;
+pub const LIFT_HOLD_MS: Millis = 450;
 pub const MENU_TAP_MS: Millis = 250;
 pub const MENU_DOUBLE_TAP_MS: Millis = 350;
 pub const MENU_HOLD_MS: Millis = 1000;
@@ -15,6 +18,7 @@ pub const VOLUME_REPEAT_MS: Millis = 120;
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum Action {
+    SelectTap,
     GbaDown(Btn),
     GbaUp(Btn),
     ShelfLeft,
@@ -24,14 +28,20 @@ pub enum Action {
     Polaroids,
     SaveState,
     LoadState,
+    Screenshot,
     RewindStart,
     RewindStop,
     FfStart,
     FfStop,
+    FfToggle,
     BrightnessUp,
     BrightnessDown,
     BlueLightUp,
     BlueLightDown,
+    SunlightUp,
+    SunlightDown,
+    Reset,
+    Guide,
     VolumeUp,
     VolumeDown,
     QuickMenu,
@@ -48,6 +58,81 @@ pub enum Action {
     PowerOff,
     LidClose,
     LidOpen,
+    MenuChordDown(Btn),
+    MenuChordUp(Btn),
+    MenuButton,
+    RepairCard,
+    Restart,
+    PreviousShelf,
+    NextShelf,
+    Favorite,
+    ForgetRecent,
+    SelectHold,
+    FavoriteHold,
+    ForgetRecentHold,
+    PreviousCollection,
+    NextCollection,
+}
+
+#[derive(Copy, Clone, PartialEq, Eq, Debug, Default)]
+pub enum Context {
+    #[default]
+    Game,
+    Shelf,
+    Menu,
+}
+
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+pub struct Contexts(u8);
+
+impl Contexts {
+    pub const GAME: Contexts = Contexts(1);
+    pub const SHELF: Contexts = Contexts(2);
+    pub const MENU: Contexts = Contexts(4);
+    pub const ALL: Contexts = Contexts(7);
+
+    pub fn with(self, other: Contexts) -> Contexts {
+        Contexts(self.0 | other.0)
+    }
+
+    pub fn has(self, context: Context) -> bool {
+        let bit = match context {
+            Context::Game => Self::GAME,
+            Context::Shelf => Self::SHELF,
+            Context::Menu => Self::MENU,
+        };
+        self.0 & bit.0 != 0
+    }
+
+    pub fn meets(self, other: Contexts) -> bool {
+        self.0 & other.0 != 0
+    }
+}
+
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+pub struct Entry {
+    pub chord: Chord,
+    pub action: Action,
+    pub contexts: Contexts,
+}
+
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+pub enum Mod {
+    Select,
+    Menu,
+    Button(Btn),
+}
+
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+pub struct Chord {
+    pub modifier: Option<Mod>,
+    pub button: Btn,
+}
+
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+enum Release {
+    Nothing,
+    Send(Action),
 }
 
 #[derive(Copy, Clone, Default)]
@@ -58,19 +143,85 @@ enum Select {
         since: Millis,
         chorded: bool,
         sent: Option<Millis>,
+        quiet: bool,
     },
     ReleaseDue(Millis),
 }
 
 #[derive(Default)]
+struct MenuPress {
+    down_at: Option<Millis>,
+    last_tap: Option<Millis>,
+    eject_fired: bool,
+}
+
+impl MenuPress {
+    fn double_tap_due(&self, now: Millis) -> bool {
+        self.last_tap
+            .is_some_and(|tap| now.saturating_sub(tap) <= MENU_DOUBLE_TAP_MS)
+    }
+
+    fn press(&mut self, now: Millis) -> Vec<Action> {
+        if self.double_tap_due(now) {
+            *self = MenuPress::default();
+            return vec![Action::Polaroids];
+        }
+        self.down_at = Some(now);
+        self.eject_fired = false;
+        Vec::new()
+    }
+
+    fn release(&mut self, now: Millis) -> Vec<Action> {
+        let Some(d) = self.down_at.take() else {
+            return Vec::new();
+        };
+        let ejected = std::mem::take(&mut self.eject_fired);
+        let tapped = !ejected && now.saturating_sub(d) < MENU_TAP_MS;
+        self.last_tap = tapped.then_some(now);
+        match tapped {
+            true => vec![Action::QuickMenu],
+            false => Vec::new(),
+        }
+    }
+
+    fn tick(&mut self, now: Millis) -> Option<Action> {
+        let held = self.down_at?;
+        if self.eject_fired || now.saturating_sub(held) < MENU_HOLD_MS {
+            return None;
+        }
+        self.eject_fired = true;
+        Some(Action::Eject)
+    }
+}
+
+#[derive(Copy, Clone, PartialEq, Eq)]
+struct BoundKeys {
+    first: Option<Btn>,
+    button: Btn,
+}
+
+impl BoundKeys {
+    fn has(self, b: Btn) -> bool {
+        self.button == b || self.first == Some(b)
+    }
+}
+
+#[derive(Default)]
 pub struct Gestures {
     select: Select,
-    menu_dpad_display: bool,
-    chord_held: u16,
-    menu_down_at: Option<Millis>,
-    menu_last_tap: Option<Millis>,
-    menu_eject_fired: bool,
-    menu_display_chorded: bool,
+    entries: Vec<Entry>,
+    context: Context,
+    pressed: Vec<Btn>,
+    deferred: Vec<Btn>,
+    consumed: Vec<Btn>,
+    held: Vec<(Btn, Release)>,
+    ff_button: Option<Btn>,
+    rewind_button: Option<Btn>,
+    menu: MenuPress,
+    bound: MenuPress,
+    bound_keys: Option<BoundKeys>,
+    bound_single: Option<Btn>,
+    menu_chorded: bool,
     power_down_at: Option<Millis>,
     power_hold_fired: bool,
     vol_up_at: Option<Millis>,
@@ -84,6 +235,22 @@ pub struct Gestures {
     r2_refused: bool,
     r2_last_release: Option<Millis>,
     rewinding: bool,
+    held_tap: Option<(Btn, Action, Millis, bool)>,
+}
+
+pub fn anywhere(action: Action) -> bool {
+    matches!(
+        action,
+        Action::BrightnessUp
+            | Action::BrightnessDown
+            | Action::BlueLightUp
+            | Action::BlueLightDown
+            | Action::MenuButton
+    )
+}
+
+fn leads(b: Btn) -> bool {
+    matches!(b, Btn::Select | Btn::Start | Btn::Menu)
 }
 
 fn ramp_due(down: Option<Millis>, last: Option<Millis>, now: Millis) -> bool {
@@ -101,8 +268,158 @@ impl Gestures {
         Self::default()
     }
 
-    pub fn set_menu_dpad_display(&mut self, enabled: bool) {
-        self.menu_dpad_display = enabled;
+    pub fn set_shortcuts(&mut self, shortcuts: Vec<(Chord, Action)>) {
+        self.entries = shortcuts
+            .into_iter()
+            .map(|(chord, action)| Entry {
+                chord,
+                action,
+                contexts: match (chord.modifier, anywhere(action)) {
+                    (Some(Mod::Select | Mod::Menu), _) => Contexts::ALL,
+                    (Some(Mod::Button(_)), true) => Contexts::ALL,
+                    (None, true) => Contexts::GAME.with(Contexts::SHELF),
+                    _ => Contexts::GAME,
+                },
+            })
+            .collect();
+    }
+
+    pub fn set_entries(&mut self, entries: Vec<Entry>) {
+        self.entries = entries;
+    }
+
+    pub fn set_playing(&mut self, playing: bool) {
+        self.set_context(match playing {
+            true => Context::Game,
+            false => Context::Menu,
+        });
+    }
+
+    pub fn set_context(&mut self, context: Context) {
+        if context != self.context {
+            self.deferred.clear();
+        }
+        self.context = context;
+    }
+
+    pub fn observe(&mut self, ev: RawEvent) {
+        match ev {
+            RawEvent::Down(b) if !self.pressed.contains(&b) => self.pressed.push(b),
+            RawEvent::Down(_) => {}
+            RawEvent::Up(b) => {
+                if self.bound_keys.is_some_and(|keys| keys.has(b)) {
+                    self.drop_bound();
+                }
+                self.pressed.retain(|x| *x != b);
+                self.deferred.retain(|x| *x != b);
+                self.consumed.retain(|x| *x != b);
+                self.held.retain(|(h, _)| *h != b);
+            }
+        }
+    }
+
+    fn active(&self) -> impl Iterator<Item = &Entry> {
+        self.entries.iter().filter(|e| e.contexts.has(self.context))
+    }
+
+    fn matches(&self, modifier: Option<Mod>, button: Btn) -> Vec<Action> {
+        let chord = Chord { modifier, button };
+        self.active()
+            .filter(|e| e.chord == chord && e.action != Action::MenuButton)
+            .map(|e| e.action)
+            .collect()
+    }
+
+    fn shortcut(&self, modifier: Option<Mod>, button: Btn) -> Option<Action> {
+        self.matches(modifier, button).first().copied()
+    }
+
+    fn binds_menu(&self, modifier: Option<Mod>, button: Btn) -> bool {
+        let chord = Chord { modifier, button };
+        self.active()
+            .find(|e| e.chord == chord)
+            .is_some_and(|e| e.action == Action::MenuButton)
+    }
+
+    fn bound_press(&self, b: Btn, now: Millis) -> Option<BoundKeys> {
+        if self.menu.down_at.is_some() || self.menu_chorded || self.bound_keys.is_some() {
+            return None;
+        }
+        let keys = |first| Some(BoundKeys { first, button: b });
+        if self.chording(now) {
+            if self.binds_menu(Some(Mod::Select), b) {
+                return keys(Some(Btn::Select));
+            }
+            if self.shortcut(Some(Mod::Select), b).is_some() {
+                return None;
+            }
+        }
+        let first = self.pressed.iter().copied().find(|h| {
+            *h != b
+                && !self.busy(*h)
+                && (self.binds_menu(Some(Mod::Button(*h)), b)
+                    || (!leads(b) && self.binds_menu(Some(Mod::Button(b)), *h)))
+        });
+        if first.is_some() {
+            return keys(first);
+        }
+        if self.pair(b).is_some() {
+            return None;
+        }
+        let again = self.bound_single == Some(b) && self.bound.double_tap_due(now);
+        let single = self.binds_menu(None, b);
+        (again || single).then_some(BoundKeys {
+            first: None,
+            button: b,
+        })
+    }
+
+    fn bound_down(&mut self, keys: BoundKeys, now: Millis) -> Vec<Action> {
+        if let Select::Held { quiet, .. } = &mut self.select {
+            *quiet = false;
+        }
+        match keys.first {
+            Some(Btn::Select) => self.mark_chorded(),
+            Some(first) => self.consume(first),
+            None => {}
+        }
+        self.held.push((keys.button, Release::Nothing));
+        self.bound_single = keys.first.is_none().then_some(keys.button);
+        self.bound_keys = Some(keys);
+        self.bound.press(now)
+    }
+
+    fn drop_bound(&mut self) {
+        self.bound = MenuPress::default();
+        self.bound_keys = None;
+    }
+
+    fn consume(&mut self, first: Btn) {
+        if let Some(at) = self.deferred.iter().position(|x| *x == first) {
+            self.deferred.remove(at);
+            self.consumed.push(first);
+        }
+    }
+
+    fn starts_a_chord(&self, b: Btn) -> bool {
+        self.active().any(|e| match e.chord.modifier {
+            Some(Mod::Button(first)) => first == b || (e.chord.button == b && !leads(first)),
+            _ => false,
+        })
+    }
+
+    fn hold(&mut self, b: Btn, action: Action) -> Vec<Action> {
+        let release = match action {
+            Action::FfStart => Release::Send(Action::FfStop),
+            Action::RewindStart => Release::Send(Action::RewindStop),
+            _ => Release::Nothing,
+        };
+        self.held.push((b, release));
+        vec![action]
+    }
+
+    fn menu_held(&self) -> bool {
+        !self.menu.eject_fired && (self.menu.down_at.is_some() || self.menu_chorded)
     }
 
     pub fn ff_latched(&self) -> bool {
@@ -118,8 +435,17 @@ impl Gestures {
 
     pub fn feed(&mut self, ev: RawEvent, now: Millis) -> Vec<Action> {
         match ev {
-            RawEvent::Down(b) => self.down(b, now),
-            RawEvent::Up(b) => self.up(b, now),
+            RawEvent::Down(b) => {
+                let out = self.down(b, now);
+                if !self.pressed.contains(&b) {
+                    self.pressed.push(b);
+                }
+                out
+            }
+            RawEvent::Up(b) => {
+                self.pressed.retain(|x| *x != b);
+                self.up(b, now)
+            }
         }
     }
 
@@ -135,18 +461,40 @@ impl Gestures {
             since,
             chorded: false,
             sent: None,
+            ..
         } = self.select
         {
             if now.saturating_sub(since) >= SELECT_CHORD_MS {
                 out.extend(self.hand_over_select(now));
             }
         }
-        if let Some(d) = self.menu_down_at {
-            if !self.menu_eject_fired && now.saturating_sub(d) >= MENU_HOLD_MS {
-                self.menu_eject_fired = true;
-                out.push(Action::Eject);
+        if let Select::Held {
+            since,
+            chorded: false,
+            quiet: quiet @ true,
+            ..
+        } = &mut self.select
+        {
+            if self.context == Context::Shelf && now.saturating_sub(*since) >= SELECT_HOLD_MS {
+                *quiet = false;
+                out.push(Action::SelectHold);
             }
         }
+        if let Some((_, action, since, fired @ false)) = &mut self.held_tap {
+            let hold = match action {
+                Action::Favorite => FAVORITE_HOLD_MS,
+                _ => LIFT_HOLD_MS,
+            };
+            if now.saturating_sub(*since) >= hold {
+                *fired = true;
+                out.push(match action {
+                    Action::Favorite => Action::FavoriteHold,
+                    _ => Action::ForgetRecentHold,
+                });
+            }
+        }
+        out.extend(self.menu.tick(now));
+        out.extend(self.bound.tick(now));
         if let Some(d) = self.power_down_at {
             if !self.power_hold_fired && now.saturating_sub(d) >= POWER_HOLD_MS {
                 self.power_hold_fired = true;
@@ -167,18 +515,70 @@ impl Gestures {
     }
 
     fn down(&mut self, b: Btn, now: Millis) -> Vec<Action> {
-        if let Some((bit, action)) = self.menu_display_chord(b) {
-            self.menu_display_chorded = true;
-            self.menu_down_at = None;
-            self.menu_last_tap = None;
-            self.menu_eject_fired = false;
-            self.chord_held |= bit;
-            return vec![action];
+        if let Some(keys) = self.bound_press(b, now) {
+            return self.bound_down(keys, now);
         }
-        if let (true, Some((bit, action))) = (self.chording(now), chord(b)) {
-            self.mark_chorded();
-            self.chord_held |= bit;
-            return vec![action];
+        if self.bound_keys.is_some_and(|keys| !keys.has(b)) {
+            self.drop_bound();
+        }
+        if let Select::Held { quiet, .. } = &mut self.select {
+            if b != Btn::Select {
+                *quiet = false;
+            }
+        }
+        if !matches!(b, Btn::Menu | Btn::Select) && self.menu_held() {
+            self.menu_chorded = true;
+            self.menu = MenuPress::default();
+            return match self.shortcut(Some(Mod::Menu), b) {
+                Some(action) => self.hold(b, action),
+                None => {
+                    self.held.push((b, Release::Send(Action::MenuChordUp(b))));
+                    vec![Action::MenuChordDown(b)]
+                }
+            };
+        }
+        if self.chording(now) {
+            let action = match b {
+                Btn::VolUp | Btn::VolDown => Some(Action::MuteToggle),
+                _ => self.shortcut(Some(Mod::Select), b),
+            };
+            if let Some(action) = action {
+                self.mark_chorded();
+                return self.hold(b, action);
+            }
+        }
+        if let Some((first, action)) = self.pair(b) {
+            self.consume(first);
+            return self.fire(b, action, now);
+        }
+        let system = matches!(
+            b,
+            Btn::Select | Btn::Menu | Btn::Power | Btn::Lid | Btn::VolUp | Btn::VolDown
+        );
+        if self.context == Context::Game {
+            if let Some(action) = self.shortcut(None, b) {
+                return self.fire(b, action, now);
+            }
+        } else if !system {
+            if self.starts_a_chord(b) {
+                self.deferred.push(b);
+                return Vec::new();
+            }
+            let mut actions = self.matches(None, b);
+            if self.context == Context::Shelf {
+                if actions.contains(&Action::Favorite) {
+                    actions.retain(|a| *a != Action::Favorite);
+                    self.held_tap = Some((b, Action::Favorite, now, false));
+                } else if actions.contains(&Action::ForgetRecent) {
+                    self.held_tap = Some((b, Action::ForgetRecent, now, false));
+                }
+            }
+            if !actions.is_empty() || self.held_tap.is_some_and(|(f, ..)| f == b) {
+                let mut out = self.hand_over_select(now);
+                out.extend(actions);
+                out.push(Action::GbaDown(b));
+                return out;
+            }
         }
         match b {
             Btn::Select => self.select_down(now),
@@ -190,8 +590,6 @@ impl Gestures {
             }
             Btn::Lid => vec![Action::LidClose],
             Btn::VolUp | Btn::VolDown => self.volume_press(b, now),
-            Btn::L2 => self.rewind_start(),
-            Btn::R2 => self.ff_down(now),
             _ => {
                 let mut out = self.hand_over_select(now);
                 out.push(Action::GbaDown(b));
@@ -201,10 +599,48 @@ impl Gestures {
     }
 
     fn up(&mut self, b: Btn, now: Millis) -> Vec<Action> {
-        if let Some((bit, _)) = chord(b) {
-            if self.chord_held & bit != 0 {
-                self.chord_held &= !bit;
-                return Vec::new();
+        let mut out = Vec::new();
+        if self.bound_keys.is_some_and(|keys| keys.has(b)) {
+            self.bound_keys = None;
+            out = self.bound.release(now);
+        }
+        out.extend(self.let_go(b, now));
+        out
+    }
+
+    fn let_go(&mut self, b: Btn, now: Millis) -> Vec<Action> {
+        if let Some(at) = self.consumed.iter().position(|x| *x == b) {
+            self.consumed.remove(at);
+            return Vec::new();
+        }
+        if let Some(at) = self.deferred.iter().position(|x| *x == b) {
+            self.deferred.remove(at);
+            let mut out = self.hand_over_select(now);
+            out.extend(self.matches(None, b));
+            out.extend([Action::GbaDown(b), Action::GbaUp(b)]);
+            return out;
+        }
+        if let Some(at) = self.held.iter().position(|(h, _)| *h == b) {
+            return match self.held.remove(at).1 {
+                Release::Nothing => Vec::new(),
+                Release::Send(action) => vec![action],
+            };
+        }
+        if self.ff_button == Some(b) && (self.ff_on || self.r2_refused) {
+            return self.ff_up(now);
+        }
+        if self.rewind_button == Some(b) && self.rewinding {
+            return self.rewind_stop();
+        }
+        if let Some((f, action, _, fired)) = self.held_tap {
+            if f == b {
+                self.held_tap = None;
+                let mut out = Vec::new();
+                if action == Action::Favorite && !fired {
+                    out.push(Action::Favorite);
+                }
+                out.push(Action::GbaUp(b));
+                return out;
             }
         }
         match b {
@@ -213,9 +649,45 @@ impl Gestures {
             Btn::Power => self.power_up(),
             Btn::Lid => vec![Action::LidOpen],
             Btn::VolUp | Btn::VolDown => self.volume_release(b),
-            Btn::L2 => self.rewind_stop(),
-            Btn::R2 => self.ff_up(now),
             _ => vec![Action::GbaUp(b)],
+        }
+    }
+
+    fn pair(&self, b: Btn) -> Option<(Btn, Action)> {
+        if leads(b) {
+            return None;
+        }
+        self.pressed
+            .iter()
+            .filter(|h| **h != b && !self.busy(**h))
+            .find_map(|h| {
+                self.shortcut(Some(Mod::Button(*h)), b)
+                    .or_else(|| self.shortcut(Some(Mod::Button(b)), *h))
+                    .map(|action| (*h, action))
+            })
+    }
+
+    fn busy(&self, b: Btn) -> bool {
+        self.held.iter().any(|(h, _)| *h == b)
+            || (self.ff_button == Some(b) && self.ff_on)
+            || (self.rewind_button == Some(b) && self.rewinding)
+    }
+
+    fn fire(&mut self, b: Btn, action: Action, now: Millis) -> Vec<Action> {
+        match action {
+            Action::FfStart => {
+                self.ff_button = Some(b);
+                self.ff_down(now)
+            }
+            Action::FfToggle => {
+                self.held.push((b, Release::Nothing));
+                self.ff_toggle()
+            }
+            Action::RewindStart => {
+                self.rewind_button = Some(b);
+                self.rewind_start()
+            }
+            action => self.hold(b, action),
         }
     }
 
@@ -244,6 +716,7 @@ impl Gestures {
                 since: now,
                 chorded: false,
                 sent: None,
+                quiet: true,
             };
         }
         out
@@ -278,49 +751,33 @@ impl Gestures {
             (None, true) => Vec::new(),
             (None, false) => {
                 self.select = Select::ReleaseDue(now + SELECT_TAP_MS);
-                vec![Action::GbaDown(Btn::Select)]
+                let mut out = vec![Action::GbaDown(Btn::Select)];
+                if self.context == Context::Shelf {
+                    out.push(Action::SelectTap);
+                }
+                out
             }
         }
     }
 
     fn menu_down(&mut self, now: Millis) -> Vec<Action> {
-        self.menu_display_chorded = false;
+        self.drop_bound();
+        self.menu_chorded = false;
         if self.chording(now) {
             self.mark_chorded();
-            self.menu_down_at = None;
-            self.menu_last_tap = None;
+            self.menu = MenuPress::default();
             return vec![Action::GameMenu];
         }
-        if let Some(tap) = self.menu_last_tap {
-            if now.saturating_sub(tap) <= MENU_DOUBLE_TAP_MS {
-                self.menu_last_tap = None;
-                self.menu_down_at = None;
-                return vec![Action::Polaroids];
-            }
-        }
-        self.menu_down_at = Some(now);
-        self.menu_eject_fired = false;
-        Vec::new()
+        self.menu.press(now)
     }
 
     fn menu_up(&mut self, now: Millis) -> Vec<Action> {
-        if self.menu_display_chorded {
-            self.menu_display_chorded = false;
-            self.menu_down_at = None;
-            self.menu_eject_fired = false;
+        if self.menu_chorded {
+            self.menu_chorded = false;
+            self.menu = MenuPress::default();
             return Vec::new();
         }
-        let Some(d) = self.menu_down_at.take() else {
-            return Vec::new();
-        };
-        let ejected = self.menu_eject_fired;
-        self.menu_eject_fired = false;
-        let tapped = !ejected && now.saturating_sub(d) < MENU_TAP_MS;
-        self.menu_last_tap = tapped.then_some(now);
-        match tapped {
-            true => vec![Action::QuickMenu],
-            false => Vec::new(),
-        }
+        self.menu.release(now)
     }
 
     fn power_up(&mut self) -> Vec<Action> {
@@ -404,6 +861,20 @@ impl Gestures {
         vec![Action::FfStart]
     }
 
+    fn ff_toggle(&mut self) -> Vec<Action> {
+        if self.rewinding {
+            return Vec::new();
+        }
+        if self.ff_on {
+            self.r2_refused = self.ff_button.is_some_and(|f| self.pressed.contains(&f));
+            return self.ff_clear();
+        }
+        self.ff_on = true;
+        self.ff_latched = true;
+        self.ff_latching_press = false;
+        vec![Action::FfStart]
+    }
+
     fn ff_up(&mut self, now: Millis) -> Vec<Action> {
         if std::mem::take(&mut self.r2_refused) {
             return Vec::new();
@@ -425,40 +896,4 @@ impl Gestures {
         self.ff_on = false;
         vec![Action::FfStop]
     }
-}
-
-impl Gestures {
-    fn menu_display_chord(&self, b: Btn) -> Option<(u16, Action)> {
-        (self.menu_dpad_display
-            && !self.menu_eject_fired
-            && (self.menu_down_at.is_some() || self.menu_display_chorded))
-            .then(|| display_chord(b))
-            .flatten()
-    }
-}
-
-fn display_chord(b: Btn) -> Option<(u16, Action)> {
-    Some(match b {
-        Btn::Up => (1, Action::BrightnessUp),
-        Btn::Down => (2, Action::BrightnessDown),
-        Btn::Left => (4, Action::BlueLightDown),
-        Btn::Right => (8, Action::BlueLightUp),
-        _ => return None,
-    })
-}
-
-fn chord(b: Btn) -> Option<(u16, Action)> {
-    Some(match b {
-        Btn::Up | Btn::Down | Btn::Left | Btn::Right => display_chord(b)?,
-        Btn::L1 => (16, Action::LoadState),
-        Btn::R1 => (32, Action::SaveState),
-        Btn::Y => (64, Action::ColourCorrectionToggle),
-        Btn::L2 => (128, Action::PalettePrev),
-        Btn::R2 => (256, Action::PaletteNext),
-        Btn::A => (512, Action::ShaderNext),
-        Btn::B => (1024, Action::ShaderPrev),
-        Btn::VolUp => (2048, Action::MuteToggle),
-        Btn::VolDown => (4096, Action::MuteToggle),
-        _ => return None,
-    })
 }

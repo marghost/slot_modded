@@ -2,9 +2,9 @@ mod common;
 
 use common::tmp_root;
 use slot_store::{
-    atomic_write, read_slot_state, write_slot_state, Appearance, BezelPick, GbPalette, Platform,
-    Recent, Shader, SlotState, StartupScreen, WallpaperPick, WallpaperTint, FF_SPEEDS,
-    FF_SPEED_DEFAULT,
+    atomic_write, read_slot_state, sweep_temps, write_slot_state, Appearance, BezelPick, Blending,
+    Core, GbPalette, Platform, Recent, Scale, Shader, SlotState, Stretch, WallpaperPick,
+    WallpaperTint, Zone, FF_SPEEDS, FF_SPEED_DEFAULT,
 };
 use tempfile::tempdir;
 
@@ -21,6 +21,33 @@ fn atomic_write_leaves_no_partial_file_and_no_temp_behind() {
         .filter(|e| e.file_name() != "x.bin")
         .collect();
     assert!(strays.is_empty(), "temp files left behind: {strays:?}");
+}
+
+#[test]
+fn a_temp_left_by_an_interrupted_write_is_swept_and_nothing_else() {
+    let d = tempdir().unwrap();
+    let deep = d.path().join("States/GBA/mgba/Emerald");
+    std::fs::create_dir_all(&deep).unwrap();
+    let stray = deep.join(".resume.state.4242.7.tmp");
+    let mine = deep.join(format!(".resume.state.{}.0.tmp", std::process::id()));
+    let keep = [
+        deep.join("resume.state"),
+        deep.join(".hidden.tmp"),
+        deep.join("notes.4242.7.tmp"),
+        d.path().join(".x.y.tmp"),
+    ];
+    for p in keep.iter().chain([&stray, &mine]) {
+        std::fs::write(p, b"bytes").unwrap();
+    }
+    sweep_temps(d.path());
+    assert!(
+        !stray.exists(),
+        "a temp from an earlier run was left behind"
+    );
+    assert!(mine.exists(), "swept a temp this run may still be writing");
+    for p in &keep {
+        assert!(p.exists(), "swept {}", p.display());
+    }
 }
 
 #[test]
@@ -65,12 +92,12 @@ fn slot_state_round_trips_including_a_stem_with_an_equals_sign() {
     let d = tmp_root();
     let s = SlotState {
         cart: Some("Cheats = On".into()),
-        brightness: 3,
+        brightness: 0,
+        dim: 2,
         blue_light: 9,
         volume: 71,
         muted: true,
         clock_set: true,
-        utc_offset_min: 0,
         ..SlotState::default()
     };
     write_slot_state(d.path(), &s).unwrap();
@@ -115,7 +142,7 @@ fn a_first_boot_is_neither_dark_nor_silent() {
 }
 
 #[test]
-fn slot_state_round_trips_a_negative_utc_offset() {
+fn slot_state_round_trips_a_zone_west_of_utc() {
     let d = tmp_root();
     let s = SlotState {
         cart: None,
@@ -124,11 +151,11 @@ fn slot_state_round_trips_a_negative_utc_offset() {
         volume: 60,
         muted: false,
         clock_set: true,
-        utc_offset_min: -450,
+        zone: Zone::parse("America/St_Johns").unwrap(),
         ..SlotState::default()
     };
     write_slot_state(d.path(), &s).unwrap();
-    assert_eq!(read_slot_state(d.path()).utc_offset_min, -450);
+    assert_eq!(read_slot_state(d.path()).zone, s.zone);
 }
 
 #[test]
@@ -153,7 +180,12 @@ fn a_line_the_reader_does_not_know_is_skipped() {
             s.volume,
             s.muted,
             s.clock_set,
-            s.utc_offset_min
+            s.zone.offset_min(
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap()
+                    .as_secs() as i64
+            )
         ),
         (3, 1, 40, true, true, -300)
     );
@@ -165,7 +197,6 @@ fn a_first_boot_rumbles_and_fast_forwards_silently_at_the_default() {
     assert!(s.rumble, "boots with the motor off");
     assert_eq!(s.ff_speed, FF_SPEED_DEFAULT);
     assert!(!s.ff_sound, "boots with fast forward audible");
-    assert!(!s.ff_pitch, "boots keeping the fast forward pitch");
     assert!(
         !s.colour_correction_gba,
         "boots with the GBA picture tinted"
@@ -176,7 +207,6 @@ fn a_first_boot_rumbles_and_fast_forwards_silently_at_the_default() {
     );
     assert_eq!(s.shader_gba, Shader::Grid);
     assert_eq!(s.shader_gb, Shader::Simpletex);
-    assert_eq!(s.runahead, 0, "boots with run-ahead on");
 }
 
 #[test]
@@ -192,64 +222,67 @@ fn a_card_from_before_the_settings_keeps_all_its_values() {
         SlotState {
             cart: Some("Emerald".into()),
             cart_platform: None,
-            shelf_marks: Default::default(),
             brightness: 3,
+            dim: 0,
             blue_light: 1,
+            saturation: 0,
+            contrast: 0,
             volume: 40,
             volume_hp: 40,
             muted: true,
             muted_hp: true,
             clock_set: true,
-            utc_offset_min: -300,
+            zone: Zone::for_offset(
+                -300,
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap()
+                    .as_secs() as i64
+            ),
+            clock_24h: true,
             rumble: true,
             ff_speed: FF_SPEED_DEFAULT,
             ff_sound: false,
-            ff_pitch: false,
             colour_correction_gba: false,
             colour_correction_gb: false,
             colour_correction_gbc: false,
             shader_gba: Shader::Grid,
             shader_gb: Shader::Simpletex,
             shader_gbc: Shader::Simpletex,
-            eject_save: true,
-            turbo: true,
+            resume_insert: true,
+            resume_power_on: true,
             rewind: true,
-            runahead: 0,
             gb_palettes: false,
             gb_palette: GbPalette::DEFAULT,
-            startup_screen: StartupScreen::Last,
             appearance: Appearance::Dark,
             wallpaper: WallpaperPick::Default,
             wallpaper_tint: WallpaperTint::Off,
             show_recents: false,
-            show_favorites: true,
             show_titles: false,
+            left_stick_dpad: true,
+            lid_off_min: None,
+            wifi_off: false,
+            nickname: String::new(),
+            network_time: false,
             bezel_gba: BezelPick::Ags102,
-            bezel_gb: BezelPick::Classic,
-            bezel_gbc: BezelPick::Classic,
-            integer_gb: false,
-            integer_gbc: false,
+            bezel_gb: BezelPick::Ags102,
+            bezel_gbc: BezelPick::Ags102,
+            scale_gba: Scale::Fit,
+            scale_gb: Scale::SpFrame,
+            scale_gbc: Scale::SpFrame,
+            stretch_gb: Stretch::Classic,
+            stretch_gbc: Stretch::Classic,
+            blending_gba: Blending::Off,
+            blending_gb: Blending::Off,
+            blending_gbc: Blending::Off,
+            gb_core: Core::Mgba,
             recents: Vec::new(),
             favorites: Vec::new(),
             shelf: None,
             shelf_cart: None,
+            ..SlotState::default()
         }
     );
-}
-
-#[test]
-fn a_classic_frame_round_trips_and_a_saved_ags_102_stays() {
-    let d = tmp_root();
-    let s = SlotState {
-        bezel_gb: BezelPick::Ags102,
-        bezel_gbc: BezelPick::Classic,
-        ..SlotState::default()
-    };
-    write_slot_state(d.path(), &s).unwrap();
-    let text = std::fs::read_to_string(d.path().join("Config/slot.state")).unwrap();
-    assert!(text.contains("bezel_gb=ags-102\n"), "{text}");
-    assert!(text.contains("bezel_gbc=classic\n"), "{text}");
-    assert_eq!(read_slot_state(d.path()), s);
 }
 
 #[test]
@@ -258,28 +291,27 @@ fn the_quick_menu_settings_round_trip_as_their_own_lines() {
     let s = SlotState {
         clock_set: true,
         rumble: false,
-        ff_speed: 2,
+        ff_speed: 8,
         ff_sound: true,
-        ff_pitch: true,
-        startup_screen: StartupScreen::Recents,
         colour_correction_gba: true,
         colour_correction_gb: false,
         shader_gba: Shader::Dot,
         shader_gb: Shader::Off,
-        eject_save: false,
-        turbo: false,
+        resume_insert: false,
+        resume_power_on: true,
         rewind: false,
-        runahead: 1,
         gb_palettes: true,
         gb_palette: GbPalette::parse("GBC Dark Green →A").unwrap(),
         wallpaper_tint: WallpaperTint::Medium,
         colour_correction_gbc: true,
-        shader_gbc: Shader::Grid,
+        shader_gbc: Shader::Shimmerless,
+        saturation: 4,
+        contrast: 7,
         bezel_gba: BezelPick::None,
         bezel_gb: BezelPick::Default,
         bezel_gbc: BezelPick::File("Pocket.png".into()),
-        integer_gb: true,
-        integer_gbc: false,
+        blending_gba: Blending::Ghosting,
+        blending_gb: Blending::Mix,
         shelf: Some("gba".into()),
         shelf_cart: Some(Recent {
             platform: Platform::Gba,
@@ -294,18 +326,13 @@ fn the_quick_menu_settings_round_trip_as_their_own_lines() {
         "rumble=0",
         "ff_speed=2",
         "ff_sound=1",
-        "ff_pitch=1",
-        "integer_gb=1",
-        "integer_gbc=0",
-        "startup_screen=recents",
         "colour_correction_gba=1",
         "colour_correction_gb=0",
         "shader_gba=dot",
         "shader_gb=off",
-        "eject_save=0",
-        "turbo=0",
+        "resume_insert=0",
+        "resume_power_on=1",
         "rewind=0",
-        "runahead=1",
         "gb_palettes=1",
         "gb_palette=GBC Dark Green →A",
         "appearance=dark",
@@ -314,7 +341,12 @@ fn the_quick_menu_settings_round_trip_as_their_own_lines() {
         "bezel_gb=default",
         "bezel_gbc=Pocket.png",
         "colour_correction_gbc=1",
-        "shader_gbc=grid",
+        "shader_gbc=shimmerless",
+        "saturation=4",
+        "contrast=7",
+        "blending_gba=ghosting",
+        "blending_gb=mix",
+        "blending_gbc=off",
         "shelf=gba",
         "shelf_cart=gba/Drill Dozer",
     ] {
@@ -323,27 +355,27 @@ fn the_quick_menu_settings_round_trip_as_their_own_lines() {
 }
 
 #[test]
-fn a_run_ahead_the_row_does_not_offer_reads_as_off() {
+fn a_card_that_still_carries_run_ahead_keeps_the_rest_of_its_values() {
     let d = tmp_root();
     let s = SlotState {
         clock_set: true,
-        runahead: 1,
+        rewind: false,
         ..SlotState::default()
     };
     write_slot_state(d.path(), &s).unwrap();
     let path = d.path().join("Config/slot.state");
     let text = std::fs::read_to_string(&path).unwrap();
-    std::fs::write(&path, text.replace("runahead=1", "runahead=9")).unwrap();
-    assert_eq!(read_slot_state(d.path()).runahead, 0);
-    assert!(
-        read_slot_state(d.path()).clock_set,
-        "the rest of the card was thrown away with it"
-    );
+    std::fs::write(&path, text.replace("rewind=0\n", "rewind=0\nrunahead=1\n")).unwrap();
+    assert!(std::fs::read_to_string(&path)
+        .unwrap()
+        .contains("runahead=1"));
+    assert_eq!(read_slot_state(d.path()), s);
 }
 
 #[test]
 fn every_speed_the_row_offers_round_trips_as_its_own_number() {
-    for speed in FF_SPEEDS {
+    assert_eq!(FF_SPEEDS, [0, 6, 8, 12, 16, 24]);
+    for (speed, written) in FF_SPEEDS.into_iter().zip(["0", "1.5", "2", "3", "4", "6"]) {
         let d = tmp_root();
         let s = SlotState {
             clock_set: true,
@@ -351,26 +383,45 @@ fn every_speed_the_row_offers_round_trips_as_its_own_number() {
             ..SlotState::default()
         };
         write_slot_state(d.path(), &s).unwrap();
-        assert_eq!(read_slot_state(d.path()), s, "{speed}x did not come back");
+        assert_eq!(read_slot_state(d.path()), s, "{written}x did not come back");
         let text = std::fs::read_to_string(d.path().join("Config/slot.state")).unwrap();
-        let want = format!("ff_speed={speed}");
+        let want = format!("ff_speed={written}");
         assert!(text.lines().any(|l| l == want), "no {want} in {text:?}");
     }
 }
 
 #[test]
 fn an_older_build_reads_the_new_speed_as_its_own_default() {
-    for speed in FF_SPEEDS.iter().filter(|&&n| n > 4) {
-        assert!(
-            !(2..=4).contains(speed),
-            "{speed}x is inside the range an older build accepts, so it would read as a speed"
-        );
-    }
+    assert!(
+        "1.5".parse::<u8>().is_err(),
+        "1.5x parses as a whole number, so an older build would read it as a speed"
+    );
     assert_eq!(SlotState::default().ff_speed, FF_SPEED_DEFAULT);
     assert!(
         FF_SPEEDS.contains(&FF_SPEED_DEFAULT),
         "the default is not one of the speeds the row offers"
     );
+}
+
+#[test]
+fn a_saturation_or_contrast_the_rows_do_not_offer_reads_as_off_and_keeps_the_rest() {
+    let d = tmp_root();
+    let known = "cart=Emerald\nbrightness=3\nblue_light=1\nvolume=40\nmuted=0\nclock_set=1\nutc_offset_min=0\n";
+    for bad in [
+        "saturation=10\ncontrast=10\n",
+        "saturation=-1\ncontrast=-1\n",
+        "saturation=on\ncontrast=on\n",
+        "saturation=\ncontrast=\n",
+    ] {
+        std::fs::write(d.path().join("Config/slot.state"), format!("{known}{bad}")).unwrap();
+        let s = read_slot_state(d.path());
+        assert_eq!((s.saturation, s.contrast), (0, 0), "accepted {bad:?}");
+        assert_eq!(
+            (s.cart.as_deref(), s.brightness, s.volume),
+            (Some("Emerald"), 3, 40),
+            "{bad:?} took the rest of the card with it"
+        );
+    }
 }
 
 #[test]
@@ -380,7 +431,7 @@ fn an_out_of_range_setting_falls_back_to_its_default() {
     for bad in [
         "rumble=2\nff_speed=5\nff_sound=9\n",
         "rumble=\nff_speed=1\nff_sound=on\n",
-        "rumble=-1\nff_speed=0\nff_sound=-1\n",
+        "rumble=-1\nff_speed=7\nff_sound=-1\n",
         "ff_speed=x\n",
         "colour_correction=2\n",
         "colour_correction=\n",
@@ -391,8 +442,10 @@ fn an_out_of_range_setting_falls_back_to_its_default() {
         "ff_speed=7\n",
         "ff_speed=8\n",
         "ff_speed=255\n",
-        "ff_pitch=2\n",
-        "ff_pitch=on\n",
+        "ff_speed=1.25\n",
+        "ff_speed=1.75\n",
+        "ff_speed=2.0\n",
+        "ff_speed=24\n",
     ] {
         std::fs::write(d.path().join("Config/slot.state"), format!("{known}{bad}")).unwrap();
         let s = read_slot_state(d.path());
@@ -401,11 +454,10 @@ fn an_out_of_range_setting_falls_back_to_its_default() {
                 s.rumble,
                 s.ff_speed,
                 s.ff_sound,
-                s.ff_pitch,
                 s.colour_correction_gba,
                 s.colour_correction_gb
             ),
-            (true, FF_SPEED_DEFAULT, false, false, false, false),
+            (true, FF_SPEED_DEFAULT, false, false, false),
             "accepted {bad:?}"
         );
         assert_eq!(
@@ -454,6 +506,17 @@ fn an_empty_slot_writes_an_empty_platform() {
     assert_eq!(read_slot_state(d.path()).cart_platform, None);
 }
 
+fn ds_build() -> Option<Platform> {
+    #[cfg(feature = "nds")]
+    {
+        Some(Platform::Nds)
+    }
+    #[cfg(not(feature = "nds"))]
+    {
+        None
+    }
+}
+
 #[test]
 fn an_unreadable_platform_reads_as_a_card_that_never_said() {
     let d = tmp_root();
@@ -463,7 +526,7 @@ fn an_unreadable_platform_reads_as_a_card_that_never_said() {
         ("cart_platform=nes\n", None),
         ("cart_platform=gameboy\n", None),
         ("cart_platform=0\n", None),
-        ("cart_platform=nds\n", None),
+        ("cart_platform=nds\n", ds_build()),
         ("cart_platform=GBA\n", Some(Platform::Gba)),
         ("cart_platform=Gbc\n", Some(Platform::Gbc)),
     ] {
@@ -510,32 +573,6 @@ fn a_missing_or_unknown_palette_falls_back_to_dmg_green() {
         assert!(!s.gb_palettes, "{bad:?} turned palettes on");
         assert_eq!(s.gb_palette, GbPalette::DEFAULT, "{bad:?}");
     }
-}
-
-#[test]
-fn each_shelf_keeps_the_game_it_was_left_on() {
-    let d = tmp_root();
-    let s = SlotState {
-        clock_set: true,
-        shelf_marks: [
-            Some("gba/Emerald".into()),
-            None,
-            Some("gbc/Pokemon Crystal".into()),
-            Some("gb/Tetris".into()),
-        ],
-        ..SlotState::default()
-    };
-    write_slot_state(d.path(), &s).unwrap();
-    let text = std::fs::read_to_string(d.path().join("Config/slot.state")).unwrap();
-    for line in [
-        "shelf_gba=gba/Emerald",
-        "shelf_gb=",
-        "shelf_gbc=gbc/Pokemon Crystal",
-        "shelf_favorites=gb/Tetris",
-    ] {
-        assert!(text.lines().any(|l| l == line), "no {line} in {text:?}");
-    }
-    assert_eq!(read_slot_state(d.path()), s);
 }
 
 #[test]
@@ -617,5 +654,117 @@ fn a_card_from_before_the_gbc_split_starts_gbc_from_the_gb_c_settings() {
         (s.colour_correction_gbc, s.shader_gbc),
         (false, Shader::Off),
         "the GB settings overrode GBC's own"
+    );
+}
+
+#[test]
+fn lid_power_off_minutes_round_trip_and_drop_a_value_the_menu_does_not_offer() {
+    let d = tmp_root();
+    for min in [1, 3, 5, 10, 15, 30] {
+        let s = SlotState {
+            lid_off_min: Some(min),
+            ..Default::default()
+        };
+        write_slot_state(d.path(), &s).unwrap();
+        assert_eq!(read_slot_state(d.path()).lid_off_min, Some(min));
+    }
+    let path = d.path().join("Config").join("slot.state");
+    let text = std::fs::read_to_string(&path)
+        .unwrap()
+        .replace("lid_off_min=30", "lid_off_min=7");
+    std::fs::write(&path, text).unwrap();
+    assert_eq!(read_slot_state(d.path()).lid_off_min, None);
+}
+
+#[test]
+fn scale_and_stretch_round_trip_and_fall_back() {
+    let d = tmp_root();
+    let s = SlotState {
+        scale_gba: Scale::FullScreen,
+        scale_gb: Scale::Integer,
+        scale_gbc: Scale::Fit,
+        stretch_gb: Stretch::FullScreen,
+        stretch_gbc: Stretch::Classic,
+        ..SlotState::default()
+    };
+    write_slot_state(d.path(), &s).unwrap();
+    assert_eq!(read_slot_state(d.path()), s);
+    let path = d.path().join("Config/slot.state");
+    let text = std::fs::read_to_string(&path).unwrap();
+    for line in [
+        "scale_gba=full-screen",
+        "scale_gb=integer",
+        "scale_gbc=fit",
+        "stretch_gb=full-screen",
+        "stretch_gbc=classic",
+    ] {
+        assert!(text.lines().any(|l| l == line), "{line} missing");
+    }
+    let broken = text
+        .replace("scale_gb=integer", "scale_gb=huge")
+        .replace("stretch_gb=full-screen", "stretch_gb=");
+    std::fs::write(&path, broken).unwrap();
+    let back = read_slot_state(d.path());
+    assert_eq!(
+        (back.scale_gb, back.stretch_gb, back.scale_gba),
+        (Scale::SpFrame, Stretch::Classic, Scale::FullScreen)
+    );
+    assert_eq!(Scale::SpFrame.name(), "sp-frame");
+    assert_eq!(Scale::parse("sp-frame"), Some(Scale::SpFrame));
+    assert_eq!(Scale::parse("default"), None);
+}
+
+#[test]
+fn a_frame_blending_the_rows_do_not_offer_reads_as_off() {
+    let d = tmp_root();
+    let s = SlotState {
+        clock_set: true,
+        blending_gba: Blending::Mix,
+        blending_gb: Blending::Mix,
+        blending_gbc: Blending::Ghosting,
+        ..SlotState::default()
+    };
+    write_slot_state(d.path(), &s).unwrap();
+    let path = d.path().join("Config/slot.state");
+    let text = std::fs::read_to_string(&path).unwrap();
+    std::fs::write(
+        &path,
+        text.replace("blending_gba=mix", "blending_gba=lcd_ghosting_fast")
+            .replace("blending_gb=mix", "blending_gb=9"),
+    )
+    .unwrap();
+    let read = read_slot_state(d.path());
+    assert_eq!(read.blending_gba, Blending::Off);
+    assert_eq!(read.blending_gb, Blending::Off);
+    assert_eq!(
+        read.blending_gbc,
+        Blending::Ghosting,
+        "a good line was thrown away with the bad ones"
+    );
+    assert!(
+        read.clock_set,
+        "the rest of the card was thrown away with it"
+    );
+}
+
+#[test]
+fn only_a_card_that_turned_turbo_off_reads_as_turbo_off() {
+    let d = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(d.path().join("Config")).unwrap();
+    assert!(!slot_store::legacy_turbo_off(d.path()));
+    for (text, off) in [
+        ("rewind=1\nturbo=0\n", true),
+        ("turbo=1\n", false),
+        ("rewind=0\n", false),
+        ("turbo=nope\n", false),
+    ] {
+        std::fs::write(d.path().join("Config/slot.state"), text).unwrap();
+        assert_eq!(slot_store::legacy_turbo_off(d.path()), off, "{text:?}");
+    }
+    write_slot_state(d.path(), &read_slot_state(d.path())).unwrap();
+    let text = std::fs::read_to_string(d.path().join("Config/slot.state")).unwrap();
+    assert!(
+        !text.contains("turbo="),
+        "slot.state still writes the turbo switch"
     );
 }

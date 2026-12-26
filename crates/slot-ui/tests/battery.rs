@@ -1,11 +1,17 @@
 use slot_power::{Battery, Charge};
-use slot_ui::{
-    battery_badge_face, draw_gauge, level_colour, Draw, Printed, TexId, GAUGE_H, GAUGE_W, HUD_INK,
-    WALL,
-};
+use slot_store::BatteryDisplay;
+use slot_ui::{draw_gauge, Draw, Gauge, Printed, TexId, GAUGE_H, GAUGE_W, HUD_INK, WALL};
 
 fn percent_face() -> Printed {
     Printed { face: None, w: 30 }
+}
+
+fn gauge(battery: Option<Battery>) -> Gauge {
+    Gauge {
+        battery,
+        percent: percent_face(),
+        display: BatteryDisplay::Both,
+    }
 }
 
 fn quads(out: &[Draw]) -> Vec<(f32, f32, f32, f32)> {
@@ -28,8 +34,7 @@ fn nothing_moves_when_the_charge_state_changes() {
     draw_gauge(
         24.0,
         400.0,
-        at(68, Charge::Discharging),
-        percent_face(),
+        gauge(at(68, Charge::Discharging)),
         None,
         HUD_INK,
         &mut idle,
@@ -37,8 +42,7 @@ fn nothing_moves_when_the_charge_state_changes() {
     draw_gauge(
         24.0,
         400.0,
-        at(68, Charge::Charging),
-        percent_face(),
+        gauge(at(68, Charge::Charging)),
         Some(TexId::from_raw(7)),
         HUD_INK,
         &mut charging,
@@ -53,46 +57,13 @@ fn nothing_moves_when_the_charge_state_changes() {
 }
 
 #[test]
-fn the_bolt_never_reaches_the_capsule() {
-    let mut out = Vec::new();
-    draw_gauge(
-        24.0,
-        400.0,
-        at(68, Charge::Charging),
-        percent_face(),
-        Some(TexId::from_raw(7)),
-        HUD_INK,
-        &mut out,
-    );
-    let bolt_right = out
-        .iter()
-        .find_map(|d| match *d {
-            Draw::Tex { x, w, tex, .. } if tex == TexId::from_raw(7) => Some(x + w),
-            _ => None,
-        })
-        .expect("the bolt did not draw while charging");
-    let capsule_left = out
-        .iter()
-        .filter_map(|d| match *d {
-            Draw::Rect { x, .. } => Some(x),
-            _ => None,
-        })
-        .fold(f32::MAX, f32::min);
-    assert!(
-        bolt_right <= capsule_left,
-        "the bolt's right edge ({bolt_right}) reaches past the capsule's left wall ({capsule_left})"
-    );
-}
-
-#[test]
 fn the_bolt_is_only_drawn_while_charging() {
     let bolt = |charge| {
         let mut out = Vec::new();
         draw_gauge(
             24.0,
             400.0,
-            at(68, charge),
-            percent_face(),
+            gauge(at(68, charge)),
             Some(TexId::from_raw(7)),
             HUD_INK,
             &mut out,
@@ -114,8 +85,7 @@ fn the_fill_tracks_the_percent_and_never_leaves_the_capsule() {
         draw_gauge(
             24.0,
             400.0,
-            at(percent, Charge::Discharging),
-            percent_face(),
+            gauge(at(percent, Charge::Discharging)),
             None,
             HUD_INK,
             &mut out,
@@ -158,61 +128,77 @@ fn the_capsule_is_a_fifth_larger_than_it_was() {
 #[test]
 fn no_reading_draws_nothing() {
     let mut out = Vec::new();
-    draw_gauge(24.0, 400.0, None, percent_face(), None, HUD_INK, &mut out);
+    draw_gauge(24.0, 400.0, gauge(None), None, HUD_INK, &mut out);
     assert!(out.is_empty());
 }
 
-fn inked(rgba: &[u8]) -> usize {
-    rgba.chunks_exact(4).filter(|p| p[3] > 0).count()
-}
-
-#[test]
-fn the_badge_keeps_its_size_whatever_the_charge() {
-    let idle = battery_badge_face(Battery {
-        percent: 68,
-        charge: Charge::Discharging,
-    });
-    let charging = battery_badge_face(Battery {
-        percent: 68,
-        charge: Charge::Charging,
-    });
-    assert!(idle.w > 0 && idle.h > 0);
-    assert_eq!(idle.rgba.len(), (idle.w * idle.h * 4) as usize);
-    assert_eq!((idle.w, idle.h), (charging.w, charging.h));
-    assert!(
-        inked(&charging.rgba) > inked(&idle.rgba),
-        "the bolt did not draw while charging"
+fn shown(display: BatteryDisplay) -> Vec<(f32, f32, f32, f32)> {
+    let mut out = Vec::new();
+    draw_gauge(
+        24.0,
+        400.0,
+        Gauge {
+            display,
+            ..gauge(at(68, Charge::Discharging))
+        },
+        None,
+        HUD_INK,
+        &mut out,
     );
+    quads(&out)
+}
+
+fn is_text(q: &(f32, f32, f32, f32)) -> bool {
+    (q.2 - percent_face().w as f32).abs() < 0.01
 }
 
 #[test]
-fn a_fuller_battery_inks_more_of_the_badge() {
-    let face = |percent| {
-        battery_badge_face(Battery {
-            percent,
-            charge: Charge::Discharging,
-        })
-    };
-    let (low, high) = (face(10), face(100));
-    assert!(inked(&high.rgba) > inked(&low.rgba));
+fn icon_draws_the_capsule_and_no_number() {
+    let icon = shown(BatteryDisplay::Icon);
+    assert!(!icon.iter().any(is_text), "{icon:?}");
+    let both = shown(BatteryDisplay::Both);
+    let capsule: Vec<_> = both.iter().filter(|q| !is_text(q)).copied().collect();
+    assert_eq!(icon, capsule);
 }
 
 #[test]
-fn the_fill_goes_from_green_to_red_as_the_battery_drains() {
-    let [green, yellow, orange, red] = [100, 50, 25, 10].map(level_colour);
-    assert!(green[1] > green[0], "full is not green: {green:?}");
-    assert!(
-        red[0] > red[1] && red[0] > red[2],
-        "empty is not red: {red:?}"
-    );
-    let bands = [green, yellow, orange, red];
-    for (i, a) in bands.iter().enumerate() {
-        for b in &bands[i + 1..] {
-            assert_ne!(a, b);
-        }
+fn percentage_draws_the_number_where_the_capsule_starts() {
+    let both = shown(BatteryDisplay::Both);
+    let capsule_left = both
+        .iter()
+        .filter(|q| !is_text(q))
+        .map(|q| q.0)
+        .fold(f32::MAX, f32::min);
+    let percent = shown(BatteryDisplay::Percent);
+    assert_eq!(percent.len(), 1, "{percent:?}");
+    assert!(is_text(&percent[0]));
+    assert!((percent[0].0 - capsule_left).abs() < 0.01, "{percent:?}");
+}
+
+#[test]
+fn the_wifi_icon_keeps_the_same_gap_after_every_display() {
+    let face = (TexId::from_raw(2), 18, 14);
+    for display in BatteryDisplay::ALL {
+        let g = Gauge {
+            display,
+            ..gauge(at(68, Charge::Charging))
+        };
+        let mut drawn = Vec::new();
+        draw_gauge(
+            24.0,
+            400.0,
+            g,
+            Some(TexId::from_raw(7)),
+            HUD_INK,
+            &mut drawn,
+        );
+        let right = quads(&drawn).iter().map(|q| q.0 + q.2).fold(0.0, f32::max);
+        let mut wifi = Vec::new();
+        slot_ui::draw_wifi_icon(slot_ui::Canvas::FRAMED, g, Some(face), &mut wifi);
+        let left = quads(&wifi)[0].0;
+        assert!(
+            (left - right - 12.0).abs() <= 1.0,
+            "{display:?}: the gauge ends at {right} and Wi-Fi starts at {left}"
+        );
     }
-    assert_eq!(level_colour(51), green);
-    assert_eq!(level_colour(26), yellow);
-    assert_eq!(level_colour(11), orange);
-    assert_eq!(level_colour(0), red);
 }

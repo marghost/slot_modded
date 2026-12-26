@@ -1,3 +1,7 @@
+//! slot_modded: software standby, from slot.advance. While the lid is shut
+//! (Doze), slot draws a couple of dark frames and then only reads input
+//! every 50 ms instead of drawing 60 frames a second.
+
 use std::time::Duration;
 
 pub const STANDBY_REST: Duration = Duration::from_millis(50);

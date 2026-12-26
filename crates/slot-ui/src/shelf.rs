@@ -1,32 +1,50 @@
-use slot_gfx::{Canvas, Draw, TexId, OUT_H};
+use slot_gfx::{Canvas, Draw, TexId, OUT_H, OUT_W};
 use slot_store::{Cart, Platform};
-use std::collections::HashMap;
-use std::sync::OnceLock;
 
 use crate::board::{board_in, Placed};
-use crate::cart::{cart_box, gb_shell_of, is_clear, label_colour, label_text, CART_H, CART_W};
-use crate::favorite::FAVORITE_D;
+use crate::cart::{cart_box, label_colour, label_rect, label_text, shelf_shape, CART_H, CART_W};
 use crate::hud::Millis;
 use crate::silhouette::GbShell;
 use crate::slot_chrome::{draw_empty_slot, MOUTH_H};
 
 const SIDE_SCALE: f32 = 0.78;
+const HIDDEN_BELOW: f32 = 0.25;
+const SHOWN_FROM: f32 = 0.5;
+
+fn edge_fade(canvas: Canvas, x: f32, w: f32) -> f32 {
+    if canvas.w <= OUT_W as f32 || w <= 0.0 {
+        return 1.0;
+    }
+    let shown = ((x + w).min(canvas.w) - x.max(0.0)).max(0.0) / w;
+    ((shown - HIDDEN_BELOW) / (SHOWN_FROM - HIDDEN_BELOW)).clamp(0.0, 1.0)
+}
 const SIDE_ALPHA: f32 = 1.0;
 
-pub fn rest_y(h: f32) -> f32 {
-    let y = if h > CART_H as f32 {
-        (OUT_H as f32 - MOUTH_H - h) / 2.0
-    } else {
-        (OUT_H + CART_H) as f32 / 2.0 - h
-    };
+pub fn rest_y(canvas: Canvas, h: f32) -> f32 {
+    let y = canvas.inset_y()
+        + if h > CART_H as f32 {
+            (OUT_H as f32 - MOUTH_H - h) / 2.0
+        } else {
+            (OUT_H + CART_H) as f32 / 2.0 - h
+        };
     // A Game Boy pak is 337px in a 422px gap, which centres at 42.5. Snap to a
     // whole pixel so the 312×337 bitmap hits the RG SP panel 1:1.
     y.round()
 }
 
-pub fn foot_y(h: f32) -> f32 {
-    rest_y(h) + h
+pub fn foot_y(canvas: Canvas, h: f32) -> f32 {
+    rest_y(canvas, h) + h
 }
+
+pub fn box_size(platform: Platform) -> (u32, u32) {
+    match platform {
+        Platform::Gba | Platform::Gbav => (318, 282),
+        #[cfg(feature = "nds")]
+        Platform::Nds => (318, 282),
+        Platform::Gb | Platform::Gbc => (312, 277),
+    }
+}
+
 const OMEGA: f32 = 16.0;
 const PART: f32 = 130.0;
 
@@ -34,9 +52,13 @@ const SLOTS: i32 = 3;
 
 pub const REPEAT_DELAY_MS: Millis = 400;
 
-pub const STAR_SCALE: u32 = 2;
-pub const STAR_INK: [u8; 3] = [0xf6, 0xc3, 0x2c];
+pub const HEART_SCALE: u32 = 2;
+pub const HEART_INK: [u8; 3] = [0xe8, 0x3a, 0x3f];
+const HEART_INSET: f32 = 5.0;
 const REPEAT_MS: [Millis; 4] = [110, 85, 65, 50];
+/// slot_modded: after this many repeats (about two seconds of holding Left or
+/// Right), a shelf of at least `FAST_MIN_CARTS` moves `FAST_STRIDE` carts a
+/// step. Adapted from stevolarn/slot.
 const FAST_AFTER: usize = 30;
 const FAST_STRIDE: usize = 3;
 const FAST_MIN_CARTS: usize = 60;
@@ -50,31 +72,30 @@ pub struct Shelf {
     pub index: usize,
     pub scroll: f32,
     faces: Vec<Option<TexId>>,
+    wrapped: Vec<Option<TexId>>,
     interiors: Vec<Option<TexId>>,
-    favorite_face: Option<TexId>,
     shadow: Option<TexId>,
     gb_shadow: Option<TexId>,
     gbc_shadow: Option<TexId>,
     backing: Option<TexId>,
     gb_backing: Option<TexId>,
     gbc_backing: Option<TexId>,
-    shells: Vec<OnceLock<Option<GbShell>>>,
-    clears: Vec<OnceLock<bool>>,
-    starred: Vec<bool>,
+    hearted: Vec<bool>,
+    heart: Option<(TexId, f32, f32)>,
     ride: f32,
     vel: f32,
     held: Option<(i32, Millis, usize)>,
+    lead: f32,
 }
 
 impl Shelf {
     pub fn new(carts: Vec<Cart>) -> Self {
         Shelf {
-            shells: carts.iter().map(|_| OnceLock::new()).collect(),
-            clears: carts.iter().map(|_| OnceLock::new()).collect(),
             faces: vec![None; carts.len()],
+            wrapped: vec![None; carts.len()],
             interiors: vec![None; carts.len()],
-            starred: vec![false; carts.len()],
-            favorite_face: None,
+            hearted: vec![false; carts.len()],
+            heart: None,
             carts,
             index: 0,
             scroll: 0.0,
@@ -87,81 +108,94 @@ impl Shelf {
             ride: 0.0,
             vel: 0.0,
             held: None,
+            lead: 0.0,
         }
     }
 
     fn shell(&self, i: usize) -> Option<GbShell> {
-        let (Some(cell), Some(cart)) = (self.shells.get(i), self.carts.get(i)) else {
-            return None;
-        };
-        *cell.get_or_init(|| gb_shell_of(cart))
+        self.carts.get(i).and_then(|c| shelf_shape(c).0)
     }
 
     fn clear(&self, i: usize) -> bool {
-        let (Some(cell), Some(cart)) = (self.clears.get(i), self.carts.get(i)) else {
-            return false;
-        };
-        *cell.get_or_init(|| is_clear(cart))
+        self.carts.get(i).is_some_and(|c| shelf_shape(c).1)
     }
 
     pub fn restock(&mut self, carts: Vec<Cart>) -> Vec<TexId> {
+        let mut faces = vec![None; carts.len()];
+        let mut wrapped = vec![None; carts.len()];
+        let mut interiors = vec![None; carts.len()];
+        let mut kept = vec![false; self.carts.len()];
+        for (to, cart) in carts.iter().enumerate() {
+            let from =
+                self.carts.iter().enumerate().position(|(k, c)| {
+                    !kept[k] && c.platform == cart.platform && c.stem == cart.stem
+                });
+            if let Some(from) = from {
+                kept[from] = true;
+                faces[to] = self.faces[from].take();
+                wrapped[to] = self.wrapped[from].take();
+                interiors[to] = self.interiors[from].take();
+            }
+        }
         let old: Vec<TexId> = self
             .faces
             .drain(..)
             .chain(self.interiors.drain(..))
             .flatten()
             .collect();
-        self.shells = carts.iter().map(|_| OnceLock::new()).collect();
-        self.clears = carts.iter().map(|_| OnceLock::new()).collect();
-        self.faces = vec![None; carts.len()];
-        self.interiors = vec![None; carts.len()];
-        self.starred = vec![false; carts.len()];
+        self.faces = faces;
+        self.wrapped = wrapped;
+        self.interiors = interiors;
+        self.hearted = vec![false; carts.len()];
         self.carts = carts;
         self.held = None;
         self.select(0);
         old
     }
 
-    pub fn set_favorite_face(&mut self, face: TexId) {
-        self.favorite_face = Some(face);
+    pub fn empty_like(&self) -> Shelf {
+        Shelf {
+            shadow: self.shadow,
+            gb_shadow: self.gb_shadow,
+            gbc_shadow: self.gbc_shadow,
+            backing: self.backing,
+            gb_backing: self.gb_backing,
+            gbc_backing: self.gbc_backing,
+            heart: self.heart,
+            ..Shelf::new(Vec::new())
+        }
     }
 
-    pub fn is_starred(&self, i: usize) -> bool {
-        self.starred.get(i).copied().unwrap_or(false)
+    pub fn carry(&mut self, by: i32) -> Option<(usize, usize)> {
+        let n = self.carts.len();
+        if n < 2 {
+            return None;
+        }
+        let at = self.index;
+        let to = (at as i32 + by).rem_euclid(n as i32) as usize;
+        self.carts.swap(at, to);
+        self.faces.swap(at, to);
+        self.wrapped.swap(at, to);
+        self.interiors.swap(at, to);
+        self.hearted.swap(at, to);
+        self.index = to;
+        self.ride += by as f32;
+        Some((at, to))
     }
 
-    pub fn replace_carts(&mut self, carts: Vec<Cart>) -> Vec<TexId> {
-        let selected = self
-            .carts
-            .get(self.index)
-            .map(|c| (c.platform, c.stem.clone()));
-        let keyed =
-            |old: &[Cart], texs: Vec<Option<TexId>>| -> HashMap<(Platform, String), TexId> {
-                old.iter()
-                    .zip(texs)
-                    .filter_map(|(c, tex)| tex.map(|t| ((c.platform, c.stem.clone()), t)))
-                    .collect()
-            };
-        let mut faces = keyed(&self.carts, self.faces.drain(..).collect());
-        let mut interiors = keyed(&self.carts, self.interiors.drain(..).collect());
-        self.faces = carts
-            .iter()
-            .map(|c| faces.remove(&(c.platform, c.stem.clone())))
-            .collect();
-        self.interiors = carts
-            .iter()
-            .map(|c| interiors.remove(&(c.platform, c.stem.clone())))
-            .collect();
-        self.shells = carts.iter().map(|_| OnceLock::new()).collect();
-        self.clears = carts.iter().map(|_| OnceLock::new()).collect();
-        self.starred = vec![false; carts.len()];
-        let index = selected
-            .and_then(|(p, stem)| carts.iter().position(|c| c.platform == p && c.stem == stem))
-            .unwrap_or(self.index.min(carts.len().saturating_sub(1)));
-        self.carts = carts;
-        self.release_hold();
-        self.select(index);
-        faces.into_values().chain(interiors.into_values()).collect()
+    pub fn swap_carts(&mut self, at: usize, to: usize) {
+        if at >= self.carts.len() || to >= self.carts.len() {
+            return;
+        }
+        self.carts.swap(at, to);
+        self.faces.swap(at, to);
+        self.wrapped.swap(at, to);
+        self.interiors.swap(at, to);
+        self.hearted.swap(at, to);
+        if self.index == at {
+            self.ride += to as f32 - at as f32;
+            self.index = to;
+        }
     }
 
     pub fn select(&mut self, i: usize) {
@@ -171,8 +205,12 @@ impl Shelf {
         self.vel = 0.0;
     }
 
-    pub fn mark_starred(&mut self, starred: impl Fn(&Cart) -> bool) {
-        self.starred = self.carts.iter().map(starred).collect();
+    pub fn set_heart(&mut self, face: TexId, w: u32, h: u32) {
+        self.heart = Some((face, w as f32, h as f32));
+    }
+
+    pub fn mark_hearted(&mut self, hearted: impl Fn(&Cart) -> bool) {
+        self.hearted = self.carts.iter().map(hearted).collect();
     }
 
     pub fn set_shadow(&mut self, face: TexId) {
@@ -208,6 +246,16 @@ impl Shelf {
         self.faces.get(i).copied().flatten()
     }
 
+    pub fn set_wrapped(&mut self, i: usize, tex: Option<TexId>) {
+        if let Some(slot) = self.wrapped.get_mut(i) {
+            *slot = tex;
+        }
+    }
+
+    pub fn wrapped(&self, i: usize) -> Option<TexId> {
+        self.wrapped.get(i).copied().flatten()
+    }
+
     pub fn set_face(&mut self, i: usize, tex: TexId) -> Option<TexId> {
         self.faces.get_mut(i).and_then(|f| f.replace(tex))
     }
@@ -224,6 +272,8 @@ impl Shelf {
         self.faces.get_mut(i).and_then(Option::take)
     }
 
+    /// slot_modded: the carts around where the shelf actually is, which falls
+    /// behind the selection while it scrolls fast.
     pub fn on_screen(&self) -> Vec<usize> {
         let lag = self.lag();
         let mut out = Vec::new();
@@ -239,11 +289,12 @@ impl Shelf {
         out
     }
 
+    /// slot_modded: how many carts the sliding shelf is behind the selection.
     fn lag(&self) -> i32 {
         if self.carts.len() < 2 {
             return 0;
         }
-        (self.scroll - self.scroll_target()).round() as i32
+        (self.scroll - self.placed()).round() as i32
     }
 
     pub fn around(&self, radius: i32) -> Vec<usize> {
@@ -264,12 +315,8 @@ impl Shelf {
     /// The shelf draws these under the face. The slot has to as well, or the board vanishes
     /// as the cart goes in or comes out.
     pub fn behind(&self, stem: &str) -> [Option<TexId>; 2] {
-        let i = match self.carts.get(self.index) {
-            Some(c) if c.stem == stem => self.index,
-            _ => match self.carts.iter().position(|c| c.stem == stem) {
-                Some(i) => i,
-                None => return [None, None],
-            },
+        let Some(i) = self.carts.iter().position(|c| c.stem == stem) else {
+            return [None, None];
         };
         if !self.clear(i) || self.face(i).is_none() {
             return [None, None];
@@ -283,10 +330,7 @@ impl Shelf {
     }
 
     pub fn find(&self, stem: &str) -> Option<(&Cart, Option<TexId>)> {
-        let i = match self.carts.get(self.index) {
-            Some(c) if c.stem == stem => self.index,
-            _ => self.carts.iter().position(|c| c.stem == stem)?,
-        };
+        let i = self.carts.iter().position(|c| c.stem == stem)?;
         Some((&self.carts[i], self.face(i)))
     }
 
@@ -360,6 +404,8 @@ impl Shelf {
         };
         self.index = target;
         self.ride += delta as f32;
+        let to = self.scroll_target();
+        self.scroll = to - (to - self.scroll).clamp(-1.0, 1.0);
     }
 
     pub fn hold_left(&mut self, now: Millis) {
@@ -426,7 +472,15 @@ impl Shelf {
         }
         let from = self.ride;
         let n = n as f32;
-        from + (self.index as f32 - from + n / 2.0).rem_euclid(n) - n / 2.0
+        from + (self.index as f32 - from + n / 2.0).rem_euclid(n) - n / 2.0 - self.lead
+    }
+
+    fn placed(&self) -> f32 {
+        self.scroll_target() + self.lead
+    }
+
+    pub fn set_lead(&mut self, lead: f32) {
+        self.lead = lead;
     }
 
     pub fn cart_at_offset(&self, off: i32) -> Option<usize> {
@@ -440,15 +494,19 @@ impl Shelf {
         Some((self.index as i32 + off).rem_euclid(n) as usize)
     }
 
+    pub fn selected_shell(&self) -> Option<GbShell> {
+        self.shell(self.index)
+    }
+
     pub fn selected_at(&self, canvas: Canvas) -> (f32, f32) {
         let (w, _) = self.slot_width(0);
-        let scale = shrink(self.scroll_target() - self.scroll);
+        let scale = shrink(self.placed() - self.scroll);
         (self.centre(canvas, 0) - w * scale / 2.0, scale)
     }
 
     fn slot_width(&self, slot: i32) -> (f32, bool) {
         match self.cart_at_offset(slot).map(|i| self.carts[i].platform) {
-            Some(Platform::Gba) | None => (CART_W as f32, true),
+            Some(Platform::Gba | Platform::Gbav) | None => (CART_W as f32, true),
             Some(p) => (cart_box(p).0 as f32, false),
         }
     }
@@ -461,7 +519,7 @@ impl Shelf {
     }
 
     fn centre(&self, canvas: Canvas, slot: i32) -> f32 {
-        let u = self.scroll - self.scroll_target();
+        let u = self.scroll - self.placed();
         let a = u.floor() as i32;
         let mut c = canvas.w / 2.0 - (u - a as f32) * self.pitch(a, u);
         if slot >= a {
@@ -477,9 +535,12 @@ impl Shelf {
     }
 
     pub fn update(&mut self, dt: f32) {
-        let accel = -2.0 * OMEGA * self.vel - OMEGA * OMEGA * (self.scroll - self.scroll_target());
-        self.vel += accel * dt;
-        self.scroll += self.vel * dt;
+        let target = self.scroll_target();
+        let off = self.scroll - target;
+        let pull = self.vel + OMEGA * off;
+        let decay = (-OMEGA * dt).exp();
+        self.scroll = target + (off + pull * dt) * decay;
+        self.vel = (self.vel - OMEGA * pull * dt) * decay;
     }
 
     pub fn draw(
@@ -493,6 +554,118 @@ impl Shelf {
         draw_empty_slot(canvas, slot, out);
     }
 
+    fn layers(&self, i: usize, rect: [f32; 4], alpha: f32, out: &mut Vec<Draw>) {
+        let [x, y, w, h] = rect;
+        if self.clear(i) && self.face(i).is_some() {
+            let board = match self.shell(i) {
+                None => self.backing,
+                Some(GbShell::Notched) => self.gb_backing,
+                Some(GbShell::Rounded) => self.gbc_backing,
+            };
+            let gba = self.shell(i).is_none();
+            // A GBA cart's board and back shell fill the cart's box, exactly where the
+            // picker lifts them from; a Game Boy pak's backing fills its box.
+            let Placed {
+                x: bx,
+                y: by,
+                w: bw,
+                h: bh,
+            } = if gba {
+                board_in(Placed { x, y, w, h })
+            } else {
+                Placed { x, y, w, h }
+            };
+            // Back plastic, then the board, then the front shell.
+            if let Some(tex) = self.interiors.get(i).copied().flatten() {
+                out.push(Draw::Tex {
+                    x: bx,
+                    y: by,
+                    w: bw,
+                    h: bh,
+                    tex,
+                    alpha,
+                });
+            }
+            if let Some(tex) = board {
+                out.push(Draw::Tex {
+                    x: bx,
+                    y: by,
+                    w: bw,
+                    h: bh,
+                    tex,
+                    alpha,
+                });
+            }
+        }
+        out.push(match self.face(i) {
+            Some(tex) => Draw::Tex {
+                x,
+                y,
+                w,
+                h,
+                tex,
+                alpha,
+            },
+            None => {
+                let c = label_colour(&label_text(&self.carts[i]));
+                Draw::Rect {
+                    x,
+                    y,
+                    w,
+                    h,
+                    colour: [
+                        c[0] as f32 / 255.0,
+                        c[1] as f32 / 255.0,
+                        c[2] as f32 / 255.0,
+                        alpha,
+                    ],
+                }
+            }
+        });
+    }
+
+    pub fn draw_cart_at(&self, i: usize, rect: [f32; 4], out: &mut Vec<Draw>) {
+        self.layers(i, rect, 1.0, out);
+    }
+
+    pub fn draw_cart_faded(&self, i: usize, rect: [f32; 4], alpha: f32, out: &mut Vec<Draw>) {
+        self.layers(i, rect, alpha, out);
+    }
+
+    pub fn draw_row_turned(
+        &self,
+        canvas: Canvas,
+        hidden: Option<&str>,
+        dim: f32,
+        turn: &dyn Fn(usize) -> f32,
+        shift: &dyn Fn(usize) -> (f32, f32, f32),
+        out: &mut Vec<Draw>,
+    ) {
+        self.row(canvas, hidden, 0.0, 0.0, 0.0, dim, turn, shift, out);
+    }
+
+    pub fn draw_row_parted(
+        &self,
+        canvas: Canvas,
+        hidden: Option<&str>,
+        part: f32,
+        out: &mut Vec<Draw>,
+    ) {
+        let spread = part.clamp(0.0, 1.0) * canvas.w;
+        let still = (0.0, 0.0, 1.0);
+        self.row(
+            canvas,
+            hidden,
+            0.0,
+            0.0,
+            spread,
+            1.0,
+            &|_| 0.0,
+            &|_| still,
+            out,
+        );
+    }
+
     pub fn draw_row(
         &self,
         canvas: Canvas,
@@ -502,32 +675,88 @@ impl Shelf {
         dim: f32,
         out: &mut Vec<Draw>,
     ) {
+        self.row(
+            canvas,
+            hidden,
+            shake,
+            recede,
+            0.0,
+            dim,
+            &|_| 0.0,
+            &|_| (0.0, 0.0, 1.0),
+            out,
+        );
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn row(
+        &self,
+        canvas: Canvas,
+        hidden: Option<&str>,
+        shake: f32,
+        recede: f32,
+        spread: f32,
+        dim: f32,
+        turn: &dyn Fn(usize) -> f32,
+        shift: &dyn Fn(usize) -> (f32, f32, f32),
+        out: &mut Vec<Draw>,
+    ) {
         let recede = recede.clamp(0.0, 1.0);
         let dim = dim.clamp(0.0, 1.0);
-        let target = self.scroll_target();
+        let target = self.placed();
+        let front = shift(self.index) != (0.0, 0.0, 1.0);
         let lag = self.lag();
-        for slot in lag - SLOTS..=lag + SLOTS {
+        let order = (lag - SLOTS..=lag + SLOTS)
+            .filter(|&s| !front || s != 0)
+            .chain(front.then_some(0));
+        for slot in order {
             let Some(i) = self.cart_at_offset(slot) else {
                 continue;
             };
             let cart = &self.carts[i];
-            if i == self.index && hidden == Some(cart.stem.as_str()) {
+            if hidden == Some(cart.stem.as_str()) {
                 continue;
             }
-            let offset = target + slot as f32 - self.scroll;
+            let (dx, dy, grow) = shift(i);
+            let offset = target + slot as f32 + dx - self.scroll;
             let t = offset.abs().min(1.0);
-            let scale = shrink(offset);
-            let alpha = (1.0 + (SIDE_ALPHA - 1.0) * t) * (1.0 - recede);
+            let scale = shrink(offset) * grow;
+            let mut alpha = (1.0 + (SIDE_ALPHA - 1.0) * t) * (1.0 - recede);
             let (cw, ch) = cart_box(cart.platform);
             let (w, h) = (cw as f32 * scale, ch as f32 * scale);
             let away = offset.signum() * (1.0 + offset.abs());
-            let x = self.centre(canvas, slot) - w / 2.0 + away * PART * recede;
+            let u = self.scroll - self.placed();
+            let step = match dx < 0.0 {
+                true => self.pitch(slot - 1, u),
+                false => self.pitch(slot, u),
+            };
+            let x = self.centre(canvas, slot) + dx * step - w / 2.0
+                + away * PART * recede
+                + slot.signum() as f32 * spread;
+            alpha *= edge_fade(canvas, x, w);
             if x + w <= 0.0 || x >= canvas.w || alpha <= 0.0 {
                 continue;
             }
             let x = x + shake;
-            let y = foot_y(ch as f32) - h;
-            if alpha < 1.0 {
+            let y = foot_y(canvas, ch as f32) - h + dy;
+            let start = out.len();
+            let deg = turn(i);
+            let centre = [x + w / 2.0, y + h / 2.0];
+            if let Some(tex) = self.wrapped(i) {
+                let (bw, bh) = box_size(cart.platform);
+                let (bw, bh) = (bw as f32 * scale, bh as f32 * scale);
+                out.push(Draw::Tex {
+                    x: x + (w - bw) / 2.0,
+                    y: y + h - bh,
+                    w: bw,
+                    h: bh,
+                    tex,
+                    alpha: alpha * dim,
+                });
+                turn_about(&mut out[start..], centre, deg);
+                continue;
+            }
+            if alpha < 1.0 && !is_ds(cart.platform) {
                 let backing = match self.shell(i) {
                     None => self.shadow,
                     Some(GbShell::Notched) => self.gb_shadow,
@@ -544,97 +773,70 @@ impl Shelf {
                     });
                 }
             }
-            if self.clear(i) && self.face(i).is_some() {
-                let board = match self.shell(i) {
-                    None => self.backing,
-                    Some(GbShell::Notched) => self.gb_backing,
-                    Some(GbShell::Rounded) => self.gbc_backing,
-                };
-                let gba = self.shell(i).is_none();
-                // A GBA cart's board and back shell fill the cart's box, exactly where the
-                // picker lifts them from; a Game Boy pak's backing fills its box.
-                let Placed {
-                    x: bx,
-                    y: by,
-                    w: bw,
-                    h: bh,
-                } = if gba {
-                    board_in(Placed { x, y, w, h })
-                } else {
-                    Placed { x, y, w, h }
-                };
-                // Back plastic, then the board, then the front shell.
-                if let Some(tex) = self.interiors.get(i).copied().flatten() {
-                    out.push(Draw::Tex {
-                        x: bx,
-                        y: by,
-                        w: bw,
-                        h: bh,
-                        tex,
-                        alpha: alpha * dim,
-                    });
-                }
-                if let Some(tex) = board {
-                    out.push(Draw::Tex {
-                        x: bx,
-                        y: by,
-                        w: bw,
-                        h: bh,
-                        tex,
-                        alpha: alpha * dim,
-                    });
-                }
-            }
-            out.push(match self.face(i) {
-                Some(tex) => Draw::Tex {
-                    x,
-                    y,
-                    w,
-                    h,
-                    tex,
-                    alpha: alpha * dim,
-                },
-                None => {
-                    let c = label_colour(&label_text(cart));
-                    Draw::Rect {
-                        x,
-                        y,
-                        w,
-                        h,
-                        colour: [
-                            c[0] as f32 / 255.0,
-                            c[1] as f32 / 255.0,
-                            c[2] as f32 / 255.0,
-                            alpha * dim,
-                        ],
-                    }
-                }
-            });
-            if let (Some(true), Some(tex)) = (self.starred.get(i), self.favorite_face) {
-                let (cx, cy) = badge_centre(self.shell(i));
-                let d = FAVORITE_D * scale;
+            self.layers(i, [x, y, w, h], alpha * dim, out);
+            if let (Some(true), Some((tex, sw, sh))) = (self.hearted.get(i), self.heart) {
+                let (lx, ly, lw, _) = label_rect(self.shell(i));
                 out.push(Draw::Tex {
-                    x: x + cx * scale - d / 2.0,
-                    y: y + cy * scale - d / 2.0,
-                    w: d,
-                    h: d,
+                    x: (x + (lx + lw) * w - sw - HEART_INSET).round(),
+                    y: (y + ly * h + HEART_INSET).round(),
+                    w: sw,
+                    h: sh,
                     tex,
                     alpha: alpha * dim,
                 });
             }
+            turn_about(&mut out[start..], centre, deg);
         }
     }
 }
 
-const GBA_BADGE: (f32, f32) = (30.0, 23.0);
-const GB_BADGE: (f32, f32) = (30.5, 22.5);
-const GBC_BADGE: (f32, f32) = (33.5, 25.5);
+pub fn turned(rect: [f32; 4], centre: [f32; 2], deg: f32) -> [[f32; 2]; 4] {
+    let [x, y, w, h] = rect;
+    let (sin, cos) = deg.to_radians().sin_cos();
+    [[x, y], [x + w, y], [x + w, y + h], [x, y + h]].map(|[px, py]| {
+        let (dx, dy) = (px - centre[0], py - centre[1]);
+        [
+            centre[0] + dx * cos - dy * sin,
+            centre[1] + dx * sin + dy * cos,
+        ]
+    })
+}
 
-fn badge_centre(shell: Option<GbShell>) -> (f32, f32) {
-    match shell {
-        None => GBA_BADGE,
-        Some(GbShell::Notched) => GB_BADGE,
-        Some(GbShell::Rounded) => GBC_BADGE,
+pub fn turn_about(draws: &mut [Draw], centre: [f32; 2], deg: f32) {
+    if deg == 0.0 {
+        return;
+    }
+    for draw in draws {
+        *draw = match *draw {
+            Draw::Tex {
+                x,
+                y,
+                w,
+                h,
+                tex,
+                alpha,
+            } => Draw::Quad {
+                corners: turned([x, y, w, h], centre, deg),
+                tex,
+                uv: [0.0, 0.0, 1.0, 1.0],
+                alpha,
+            },
+            Draw::Part {
+                x,
+                y,
+                w,
+                h,
+                tex,
+                alpha,
+                uv,
+            } => Draw::Quad {
+                corners: turned([x, y, w, h], centre, deg),
+                tex,
+                uv,
+                alpha,
+            },
+            other => other,
+        };
     }
 }
 
@@ -644,4 +846,16 @@ fn shrink(offset: f32) -> f32 {
 
 fn recede_alpha(face_alpha: f32) -> f32 {
     (face_alpha / SIDE_ALPHA).clamp(0.0, 1.0)
+}
+
+fn is_ds(platform: slot_store::Platform) -> bool {
+    #[cfg(feature = "nds")]
+    {
+        platform == slot_store::Platform::Nds
+    }
+    #[cfg(not(feature = "nds"))]
+    {
+        let _ = platform;
+        false
+    }
 }

@@ -2,7 +2,7 @@ use std::path::Path;
 
 use slot_gfx::{Draw, OUT_H, OUT_W};
 use slot_store::{StateEntry, RING_MAX};
-use slot_ui::{hint_face, hint_width, Polaroids, Printed, DOT, HINT_H, PHOTO_H, PHOTO_W, PLATE_H};
+use slot_ui::{hint_face, hint_width, Gauge, Polaroids, Printed, DOT, HINT_H, LEGEND, PLATE_H};
 
 fn entry(stamp: &str) -> StateEntry {
     StateEntry {
@@ -22,7 +22,7 @@ fn switcher_with(n: usize) -> Polaroids {
 
 fn draw(p: &Polaroids) -> Vec<Draw> {
     let mut out = Vec::new();
-    p.draw(None, Printed::default(), None, Printed::default(), &mut out);
+    p.draw(Gauge::default(), None, Printed::default(), &mut out);
     out
 }
 
@@ -54,7 +54,11 @@ fn quads(out: &[Draw]) -> Vec<Quad> {
             Draw::Turned {
                 x, y, w, h, alpha, ..
             } => Quad { x, y, w, h, alpha },
-            Draw::Game | Draw::Shot { .. } => Quad {
+            Draw::Game
+            | Draw::Shot { .. }
+            | Draw::Capture
+            | Draw::Quad { .. }
+            | Draw::Paper { .. } => Quad {
                 x: 0.0,
                 y: 0.0,
                 w: OUT_W as f32,
@@ -91,24 +95,6 @@ fn has_hint(p: &Polaroids, out: &[Draw], key: &str) -> bool {
 }
 
 #[test]
-fn the_screenshot_fills_the_screen_at_exactly_3x() {
-    let p = switcher_with(3);
-    let out = draw(&p);
-    let photo = *quads(&out).first().expect("no screenshot drawn");
-    assert_eq!((photo.w, photo.h), (OUT_W as f32, OUT_H as f32));
-    assert_eq!((photo.x, photo.y), (0.0, 0.0));
-    assert_eq!(OUT_W / PHOTO_W, 3);
-    assert_eq!(OUT_H / PHOTO_H, 3);
-}
-
-#[test]
-fn nothing_of_the_paused_game_shows_through() {
-    let p = switcher_with(1);
-    let out = draw(&p);
-    assert_eq!(quads(&out)[0].alpha, 1.0, "the screenshot is see through");
-}
-
-#[test]
 fn there_is_one_dot_per_entry_and_exactly_one_is_selected() {
     let mut p = switcher_with(5);
     p.right();
@@ -127,9 +113,9 @@ fn there_is_one_dot_per_entry_and_exactly_one_is_selected() {
 #[test]
 fn the_title_follows_the_selection() {
     let mut p = switcher_with(3);
-    let first = p.title("2026-08-09_14-36-05");
+    let first = p.title("2026-08-09_14-36-05", true);
     p.right();
-    let second = p.title("2026-08-09_14-36-05");
+    let second = p.title("2026-08-09_14-36-05", true);
     assert_ne!(first, second, "the title did not move with the selection");
 }
 
@@ -227,45 +213,21 @@ fn the_switcher_puts_the_ways_out_on_the_left() {
     let out = draw(&p);
     let mid = OUT_W as f32 / 2.0;
     for key in ["B", "Y"] {
-        let r = hint_rect(&p, &out, key).unwrap_or_else(|| panic!("no {key} hint"));
+        let r = hint_rect(&out, key).unwrap_or_else(|| panic!("no {key} hint"));
         assert!(r.x + r.w < mid, "{key} is not on the left");
     }
     for key in ["A", "X"] {
-        let r = hint_rect(&p, &out, key).unwrap_or_else(|| panic!("no {key} hint"));
+        let r = hint_rect(&out, key).unwrap_or_else(|| panic!("no {key} hint"));
         assert!(r.x > mid, "{key} is not on the right");
     }
 }
 
-fn hint_rect(p: &Polaroids, out: &[Draw], key: &str) -> Option<Quad> {
-    let i = p.hints().iter().position(|h| h.key == key)?;
+fn hint_rect(out: &[Draw], key: &str) -> Option<Quad> {
+    let i = match key {
+        "X" => LEGEND.len(),
+        _ => LEGEND.iter().position(|(k, _)| *k == key)?,
+    };
     hint_quads(out).get(i).copied()
-}
-
-#[test]
-fn start_help_sits_just_left_of_load() {
-    let p = switcher_with(RING_MAX);
-    let out = draw(&p);
-    let help = hint_rect(&p, &out, "START").expect("no START hint");
-    let load = hint_rect(&p, &out, "A").expect("no A hint");
-    assert!(help.x + help.w <= load.x, "START is not left of A");
-    assert!(help.x > OUT_W as f32 / 2.0, "START is not on the right");
-    for d in dot_rects(&out) {
-        assert!(
-            d.x + d.w <= help.x || d.x >= help.x + help.w,
-            "a dot at {} runs into the START hint",
-            d.x
-        );
-    }
-}
-
-#[test]
-fn start_help_steps_aside_while_undo_is_offered() {
-    let mut p = switcher_with(RING_MAX);
-    assert!(p.hints().iter().any(|h| h.key == "START"));
-    p.set_undo(Some("Undo save"));
-    let keys: Vec<&str> = p.hints().iter().map(|h| h.key).collect();
-    assert!(!keys.contains(&"START"), "START crowds the undo hint");
-    assert!(keys.contains(&"X"));
 }
 
 #[test]

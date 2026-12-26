@@ -1,13 +1,18 @@
+//! slot_modded: the fork's pixel heart, which `System/favorite.png` can
+//! replace. Only the picture changes: upstream still draws it at its own size
+//! in the label's top right corner.
+
 use std::path::Path;
 
 use crate::art;
 use crate::CartFace;
 
 pub const FAVORITE_FILE: &str = "System/favorite.png";
-pub const FAVORITE_PX: u32 = 112;
-pub const FAVORITE_D: f32 = 39.0;
+/// The side of the square a card image is fitted into.
+pub const FAVORITE_PX: u32 = 24;
 
-const CELL: u32 = 8;
+/// Screen pixels per heart pixel: 13x12 drawn 26x24.
+const CELL: u32 = 2;
 
 const HEART: [&str; 12] = [
     "..KKK...KKK..",
@@ -41,10 +46,10 @@ pub fn favorite_face(root: Option<&Path>) -> CartFace {
 }
 
 pub fn favorite_heart_face() -> CartFace {
-    let n = FAVORITE_PX;
     let (cols, rows) = (HEART[0].len() as u32, HEART.len() as u32);
-    let (x0, y0) = ((n - cols * CELL) / 2, (n - rows * CELL) / 2);
-    let mut rgba = vec![0u8; (n * n * 4) as usize];
+    let (n, h) = (cols * CELL, rows * CELL);
+    let (x0, y0) = (0, 0);
+    let mut rgba = vec![0u8; (n * h * 4) as usize];
     for (row, line) in HEART.iter().enumerate() {
         for (col, cell) in line.bytes().enumerate() {
             let colour = match cell {
@@ -64,5 +69,5 @@ pub fn favorite_heart_face() -> CartFace {
             }
         }
     }
-    CartFace { rgba, w: n, h: n }
+    CartFace { rgba, w: n, h }
 }

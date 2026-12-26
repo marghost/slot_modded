@@ -5,7 +5,7 @@ use std::path::Path;
 use common::{tmp_root_with_carts, write_gb_cart, StubSnapshot};
 use slot::app::{App, Phase};
 use slot_input::{Action, Btn};
-use slot_store::{read_slot_state, write_slot_state, Platform, Recent, SlotState, StartupScreen};
+use slot_store::{read_slot_state, write_slot_state, Platform, Recent, SlotState};
 use slot_ui::{QuickRow, QuickValue};
 use tempfile::TempDir;
 
@@ -67,8 +67,7 @@ fn eject(a: &mut App) {
 }
 
 fn press(a: &mut App, btn: Btn) {
-    a.apply(Action::GbaDown(btn));
-    a.apply(Action::GbaUp(btn));
+    common::through(a, btn);
 }
 
 fn flip_recents(a: &mut App) {
@@ -77,7 +76,7 @@ fn flip_recents(a: &mut App) {
         press(a, Btn::Down);
     }
     press(a, Btn::A);
-    for _ in 0..QuickRow::Recents.position(a.hidden_rows()) {
+    for _ in 0..QuickRow::Recents.position(&a.hidden_rows()) {
         press(a, Btn::Down);
     }
     assert_eq!(a.quick_menu(), Some(QuickRow::Recents));
@@ -116,7 +115,6 @@ fn a_game_put_in_from_recents_comes_back_out_onto_recents_at_the_front() {
     s.played(Platform::Gba, "Fusion");
     s.played(Platform::Gba, "Emerald");
     s.show_recents = true;
-    s.startup_screen = StartupScreen::Recents;
     write_slot_state(d.path(), &s).unwrap();
     let mut a = play(d.path(), "Fusion", true);
     eject(&mut a);
@@ -145,13 +143,12 @@ fn a_game_put_in_from_its_own_shelf_comes_back_out_onto_that_shelf() {
 }
 
 #[test]
-fn with_recents_as_the_startup_screen_the_card_boots_onto_the_last_game_played() {
+fn with_recents_on_the_card_boots_onto_the_last_game_played() {
     let d = card();
     let a = boot_with(
         d.path(),
         SlotState {
             show_recents: true,
-            startup_screen: StartupScreen::Recents,
             recents: vec![
                 recent(Platform::Gb, "Tetris"),
                 recent(Platform::Gba, "Emerald"),
@@ -184,7 +181,6 @@ fn a_recent_game_whose_rom_is_gone_is_left_off_the_shelf() {
         d.path(),
         SlotState {
             show_recents: true,
-            startup_screen: StartupScreen::Recents,
             recents: vec![
                 recent(Platform::Gba, "Deleted"),
                 recent(Platform::Gba, "Fusion"),
@@ -211,9 +207,9 @@ fn turning_recents_on_and_off_in_the_menu_saves_and_adds_and_removes_the_shelf()
     let mut names = Vec::new();
     for _ in 0..3 {
         press(&mut a, Btn::R1);
-        names.extend(a.shelf_platform_name());
+        names.extend(a.shelf_platform_name().map(str::to_string));
     }
-    assert!(names.contains(&"Recents"), "{names:?}");
+    assert!(names.iter().any(|n| n == "Recents"), "{names:?}");
     while a.shelf_platform_name() != Some("Recents") {
         press(&mut a, Btn::R1);
     }
@@ -241,4 +237,65 @@ fn a_one_game_card_is_still_a_one_game_card_with_recents_on() {
         "the lone cart came out: {:?}",
         a.phase()
     );
+}
+
+fn three_recents(root: &Path) -> App {
+    boot_with(
+        root,
+        SlotState {
+            show_recents: true,
+            recents: vec![
+                recent(Platform::Gb, "Tetris"),
+                recent(Platform::Gba, "Emerald"),
+                recent(Platform::Gba, "Fusion"),
+            ],
+            ..SlotState::default()
+        },
+    )
+}
+
+#[test]
+fn x_on_recents_takes_the_selected_game_off_and_selects_the_next() {
+    let d = card();
+    let mut a = three_recents(d.path());
+    assert_eq!(a.selected_stem(), Some("Tetris"));
+    press(&mut a, Btn::X);
+    assert_eq!(a.shelf_platform_name(), Some("Recents"));
+    assert_eq!(a.selected_stem(), Some("Emerald"));
+    assert_eq!(
+        read_slot_state(d.path()).recents,
+        [
+            recent(Platform::Gba, "Emerald"),
+            recent(Platform::Gba, "Fusion")
+        ]
+    );
+}
+
+#[test]
+fn x_on_a_console_shelf_leaves_recents_alone() {
+    let d = card();
+    let mut a = three_recents(d.path());
+    while a.shelf_platform_name() != Some("Game Boy Advance") {
+        press(&mut a, Btn::R1);
+    }
+    press(&mut a, Btn::X);
+    assert_eq!(read_slot_state(d.path()).recents.len(), 3);
+}
+
+#[test]
+fn removing_the_last_recent_moves_off_the_empty_shelf() {
+    let d = card();
+    let mut a = boot_with(
+        d.path(),
+        SlotState {
+            show_recents: true,
+            recents: vec![recent(Platform::Gba, "Fusion")],
+            ..SlotState::default()
+        },
+    );
+    assert_eq!(a.shelf_platform_name(), Some("Recents"));
+    press(&mut a, Btn::X);
+    assert!(read_slot_state(d.path()).recents.is_empty());
+    assert_ne!(a.shelf_platform_name(), Some("Recents"));
+    assert!(a.selected_stem().is_some());
 }

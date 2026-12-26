@@ -6,7 +6,6 @@ use common::{tmp_root_with_carts, write_gb_cart};
 use slot::app::{App, Phase};
 use slot_input::{Action, Btn};
 use slot_store::{read_slot_state, write_slot_state, Platform, Recent, SlotState};
-use slot_ui::Toast;
 use tempfile::TempDir;
 
 fn card() -> TempDir {
@@ -35,8 +34,7 @@ fn boot_with(root: &Path, state: SlotState) -> App {
 }
 
 fn press(a: &mut App, btn: Btn) {
-    a.apply(Action::GbaDown(btn));
-    a.apply(Action::GbaUp(btn));
+    common::through(a, btn);
 }
 
 fn go_to(a: &mut App, shelf: &str) {
@@ -49,17 +47,17 @@ fn go_to(a: &mut App, shelf: &str) {
     panic!("never reached the {shelf} shelf");
 }
 
-fn names(a: &mut App) -> Vec<&'static str> {
+fn names(a: &mut App) -> Vec<String> {
     let mut names = Vec::new();
     for _ in 0..4 {
         press(a, Btn::R1);
-        names.extend(a.shelf_platform_name());
+        names.extend(a.shelf_platform_name().map(str::to_string));
     }
     names
 }
 
 #[test]
-fn y_on_the_shelf_stars_the_cart_and_saves_it_with_a_banner() {
+fn y_on_the_shelf_hearts_the_cart_and_saves_it_without_a_banner() {
     let d = card();
     let mut a = boot_with(d.path(), SlotState::default());
     assert!(matches!(a.phase(), Phase::Shelf), "{:?}", a.phase());
@@ -69,19 +67,19 @@ fn y_on_the_shelf_stars_the_cart_and_saves_it_with_a_banner() {
         read_slot_state(d.path()).favorites,
         [favorite(Platform::Gba, &stem)]
     );
-    assert_eq!(a.toast(), Some(Toast::FavoriteAdded));
+    assert_eq!(a.toast(), None);
     assert_eq!(
         a.selected_stem(),
         Some(stem.as_str()),
-        "starring moved the shelf"
+        "hearting moved the shelf"
     );
 }
 
 #[test]
-fn the_favorites_shelf_only_shows_once_something_is_starred() {
+fn the_favorites_shelf_only_shows_once_something_is_hearted() {
     let d = card();
     let mut a = boot_with(d.path(), SlotState::default());
-    assert!(!names(&mut a).contains(&"Favorites"));
+    assert!(!names(&mut a).iter().any(|n| n == "Favorites"));
     go_to(&mut a, "Game Boy");
     press(&mut a, Btn::Y);
     go_to(&mut a, "Favorites");
@@ -116,7 +114,7 @@ fn favorites_from_every_system_share_one_shelf_in_name_order() {
 }
 
 #[test]
-fn unstarring_on_the_favorites_shelf_takes_the_cart_off_it() {
+fn unhearting_on_the_favorites_shelf_takes_the_cart_off_it() {
     let d = card();
     let mut a = boot_with(
         d.path(),
@@ -131,7 +129,7 @@ fn unstarring_on_the_favorites_shelf_takes_the_cart_off_it() {
     go_to(&mut a, "Favorites");
     assert_eq!(a.selected_stem(), Some("Emerald"));
     press(&mut a, Btn::Y);
-    assert_eq!(a.toast(), Some(Toast::FavoriteRemoved));
+    assert_eq!(a.toast(), None);
     assert_eq!(a.shelf_platform_name(), Some("Favorites"));
     assert_eq!(a.selected_stem(), Some("Tetris"));
     assert_eq!(
@@ -141,7 +139,7 @@ fn unstarring_on_the_favorites_shelf_takes_the_cart_off_it() {
 }
 
 #[test]
-fn unstarring_the_last_favorite_leaves_the_empty_shelf() {
+fn unhearting_the_last_favorite_leaves_the_empty_shelf() {
     let d = card();
     let mut a = boot_with(
         d.path(),
@@ -154,7 +152,7 @@ fn unstarring_the_last_favorite_leaves_the_empty_shelf() {
     press(&mut a, Btn::Y);
     assert_ne!(a.shelf_platform_name(), Some("Favorites"));
     assert!(read_slot_state(d.path()).favorites.is_empty());
-    assert!(!names(&mut a).contains(&"Favorites"));
+    assert!(!names(&mut a).iter().any(|n| n == "Favorites"));
 }
 
 #[test]

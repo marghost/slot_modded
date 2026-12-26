@@ -1,5 +1,5 @@
-use slot_gfx::{Draw, TexId, OUT_H, OUT_W};
-use slot_power::Battery;
+use crate::battery::Gauge;
+use slot_gfx::{Canvas, Draw, TexId};
 use slot_store::{parse_stamp, StateEntry};
 
 use crate::art;
@@ -18,15 +18,9 @@ const DOT_DIM: f32 = 0.35;
 
 const MARGIN: f32 = 16.0;
 
-pub const LEGEND: [(&str, &str); 4] = [
-    ("B", "Back"),
-    ("Y", "Delete"),
-    (HELP_KEY, "Button Help"),
-    ("A", "Load"),
-];
+pub const LEGEND: [(&str, &str); 3] = [("B", "Back"), ("Y", "Delete"), ("A", "Load")];
 const WAYS_OUT: usize = 2;
 const UNDO_KEY: &str = "X";
-const HELP_KEY: &str = "START";
 
 pub struct PhotoFace {
     pub rgba: Vec<u8>,
@@ -88,23 +82,12 @@ impl Polaroids {
     }
 
     pub fn hints(&self) -> Vec<Hint> {
-        self.shown_hints().into_iter().map(|(_, h)| h).collect()
-    }
-
-    fn shown_hints(&self) -> Vec<(usize, Hint)> {
-        let mut out: Vec<(usize, Hint)> = hint_row(&LEGEND)
-            .into_iter()
-            .enumerate()
-            .filter(|(_, h)| self.undo.is_none() || h.key != HELP_KEY)
-            .collect();
+        let mut out = hint_row(&LEGEND);
         if let Some(label) = &self.undo {
-            out.push((
-                LEGEND.len(),
-                Hint {
-                    key: UNDO_KEY,
-                    label: label.clone(),
-                },
-            ));
+            out.push(Hint {
+                key: UNDO_KEY,
+                label: label.clone(),
+            });
         }
         out
     }
@@ -121,9 +104,9 @@ impl Polaroids {
         (self.entries.len(), self.index)
     }
 
-    pub fn title(&self, now: &str) -> String {
+    pub fn title(&self, now: &str, clock_24h: bool) -> String {
         match self.selected() {
-            Some(e) => Self::relative_time(&e.stamp, now),
+            Some(e) => Self::relative_time(&e.stamp, now, clock_24h),
             None => String::new(),
         }
     }
@@ -147,21 +130,38 @@ impl Polaroids {
         self.index = (self.index + 1).min(self.entries.len().saturating_sub(1));
     }
 
-    pub fn draw(
+    pub fn draw(&self, gauge: Gauge, bolt: Option<TexId>, clock: Printed, out: &mut Vec<Draw>) {
+        self.draw_photo(Canvas::FRAMED, out);
+        self.draw_chrome(Canvas::FRAMED, gauge, bolt, clock, out);
+    }
+
+    pub fn draw_chrome(
         &self,
-        battery: Option<Battery>,
-        battery_percent: Printed,
+        canvas: Canvas,
+        gauge: Gauge,
         bolt: Option<TexId>,
         clock: Printed,
         out: &mut Vec<Draw>,
     ) {
-        self.draw_photo(out);
-        self.draw_top(battery, battery_percent, bolt, clock, out);
-        self.draw_bottom(out);
+        let hints = self.hints();
+        draw_album_chrome(
+            canvas,
+            AlbumChrome {
+                title: self.title,
+                hints: &hints,
+                hint_faces: &self.hint_faces,
+                ways_out: WAYS_OUT,
+                dots: Some(self.dots()),
+            },
+            gauge,
+            bolt,
+            clock,
+            out,
+        );
     }
 
-    fn draw_photo(&self, out: &mut Vec<Draw>) {
-        let (w, h) = (OUT_W as f32, OUT_H as f32);
+    pub fn draw_photo(&self, canvas: Canvas, out: &mut Vec<Draw>) {
+        let (w, h) = (canvas.w, canvas.h);
         out.push(match self.faces.get(self.index) {
             Some(tex) => Draw::Shot { tex: *tex },
             None => Draw::Rect {
@@ -179,85 +179,10 @@ impl Polaroids {
         });
     }
 
-    fn draw_top(
-        &self,
-        battery: Option<Battery>,
-        battery_percent: Printed,
-        bolt: Option<TexId>,
-        clock: Printed,
-        out: &mut Vec<Draw>,
-    ) {
-        out.push(plate(0.0));
-        if let Some(tex) = self.title {
-            out.push(Draw::Tex {
-                x: (OUT_W as f32 - TITLE_W as f32) / 2.0,
-                y: (PLATE_H - TITLE_H as f32) / 2.0,
-                w: TITLE_W as f32,
-                h: TITLE_H as f32,
-                tex,
-                alpha: 1.0,
-            });
-        }
-
-        draw_corners(
-            slot_gfx::Canvas::FRAMED,
-            battery,
-            battery_percent,
-            bolt,
-            clock,
-            out,
-        );
-    }
-
-    fn draw_bottom(&self, out: &mut Vec<Draw>) {
-        let top = OUT_H as f32 - PLATE_H;
-        out.push(plate(top));
-        let y = top + (PLATE_H - HINT_H as f32) / 2.0;
-        let hints = self.shown_hints();
-        let widths: Vec<f32> = hints
-            .iter()
-            .map(|(_, h)| hint_width(h.key, &h.label) as f32)
-            .collect();
-        let tail = &widths[WAYS_OUT..];
-        let tail_w = tail.iter().sum::<f32>() + HINT_GAP * (tail.len() - 1) as f32;
-        let mut x = MARGIN;
-        let mut free = (MARGIN, OUT_W as f32 - MARGIN);
-        for (i, (w, (face, _))) in widths.iter().zip(&hints).enumerate() {
-            if i == WAYS_OUT {
-                free.0 = x;
-                x = OUT_W as f32 - MARGIN - tail_w;
-                free.1 = x - HINT_GAP;
-            }
-            out.push(hint_quad(x, y, *w, self.hint_faces.get(*face).copied()));
-            x += w + HINT_GAP;
-        }
-        self.draw_dots(top, free, out);
-    }
-
-    /// Centred on the bar, unless that runs into a hint: then centred in the
-    /// gap between the left and right hints.
-    fn draw_dots(&self, top: f32, (lo, hi): (f32, f32), out: &mut Vec<Draw>) {
-        let n = self.entries.len();
-        let row = n as f32 * DOT + (n as f32 - 1.0).max(0.0) * DOT_GAP;
-        let mut x = (OUT_W as f32 - row) / 2.0;
-        if x < lo || x + row > hi {
-            x = ((lo + hi - row) / 2.0).round();
-        }
-        for i in 0..n {
-            out.push(Draw::Rect {
-                x,
-                y: top + (PLATE_H - DOT) / 2.0,
-                w: DOT,
-                h: DOT,
-                colour: [1.0, 1.0, 1.0, if i == self.index { 1.0 } else { DOT_DIM }],
-            });
-            x += DOT + DOT_GAP;
-        }
-    }
-
-    pub fn relative_time(stamp: &str, now: &str) -> String {
+    pub fn relative_time(stamp: &str, now: &str, clock_24h: bool) -> String {
         const RELATIVE_WINDOW: i64 = 12 * 3600;
-        let (Some(then), Some(parsed)) = (parse_stamp(stamp), parse_stamp(now)) else {
+        let seconds = stamp.get(..19).unwrap_or(stamp);
+        let (Some(then), Some(parsed)) = (parse_stamp(seconds), parse_stamp(now)) else {
             return stamp.to_string();
         };
         let delta = parsed - then;
@@ -270,16 +195,88 @@ impl Polaroids {
         if delta < RELATIVE_WINDOW {
             return format!("{} hr ago", delta / 3600);
         }
-        format!("{} {}:{}", &stamp[..10], &stamp[11..13], &stamp[14..16])
+        format!(
+            "{} {}",
+            &stamp[..10],
+            crate::clock::time_text(then, clock_24h)
+        )
     }
 }
 
-fn plate(y: f32) -> Draw {
+pub(crate) fn plate(canvas: Canvas, y: f32) -> Draw {
     Draw::Rect {
         x: 0.0,
         y,
-        w: OUT_W as f32,
+        w: canvas.w,
         h: PLATE_H,
         colour: PLATE,
+    }
+}
+
+pub struct AlbumChrome<'a> {
+    pub title: Option<TexId>,
+    pub hints: &'a [Hint],
+    pub hint_faces: &'a [TexId],
+    pub ways_out: usize,
+    pub dots: Option<(usize, usize)>,
+}
+
+pub fn draw_album_chrome(
+    canvas: Canvas,
+    chrome: AlbumChrome,
+    gauge: Gauge,
+    bolt: Option<TexId>,
+    clock: Printed,
+    out: &mut Vec<Draw>,
+) {
+    out.push(plate(canvas, 0.0));
+    if let Some(tex) = chrome.title {
+        out.push(Draw::Tex {
+            x: canvas.centred(TITLE_W as f32),
+            y: (PLATE_H - TITLE_H as f32) / 2.0,
+            w: TITLE_W as f32,
+            h: TITLE_H as f32,
+            tex,
+            alpha: 1.0,
+        });
+    }
+    draw_corners(canvas, gauge, bolt, clock, out);
+
+    let top = canvas.h - PLATE_H;
+    out.push(plate(canvas, top));
+    let y = top + (PLATE_H - HINT_H as f32) / 2.0;
+    let widths: Vec<f32> = chrome
+        .hints
+        .iter()
+        .map(|h| match h.key == crate::shot_viewer::PAN_KEY {
+            true => crate::plate::pad_hint_width(&h.label) as f32,
+            false => hint_width(h.key, &h.label) as f32,
+        })
+        .collect();
+    let tail = &widths[chrome.ways_out.min(widths.len())..];
+    let tail_w = tail.iter().sum::<f32>() + HINT_GAP * tail.len().saturating_sub(1) as f32;
+    let mut x = MARGIN;
+    for (i, w) in widths.iter().enumerate() {
+        if i == chrome.ways_out {
+            x = canvas.w - MARGIN - tail_w;
+        }
+        out.push(hint_quad(x, y, *w, chrome.hint_faces.get(i).copied()));
+        x += w + HINT_GAP;
+    }
+
+    let Some((n, index)) = chrome.dots else {
+        return;
+    };
+    let row = n as f32 * DOT + (n as f32 - 1.0).max(0.0) * DOT_GAP;
+    let mut x = canvas.centred(row);
+    for i in 0..n {
+        out.push(Draw::Rect {
+            x,
+            y: top + (PLATE_H - DOT) / 2.0,
+            w: DOT,
+            h: DOT,
+            colour: [1.0, 1.0, 1.0, if i == index { 1.0 } else { DOT_DIM }],
+        });
+        x += DOT + DOT_GAP;
     }
 }
