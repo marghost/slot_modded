@@ -706,13 +706,6 @@ impl QuickRow {
             .unwrap_or(0)
     }
 
-    /// slot_modded: rows the fork shows greyed out, with "(feature disabled)"
-    /// as their value, and that do nothing when pressed. The updater is off
-    /// because it installs upstream's releases over the fork.
-    pub fn disabled(self) -> bool {
-        matches!(self, QuickRow::CheckUpdates)
-    }
-
     pub fn label(self) -> &'static str {
         match self {
             QuickRow::FastForward => "Fast Forward",
@@ -1033,8 +1026,8 @@ pub enum QuickValue {
     Both,
     Icon,
     Percentage,
-    /// slot_modded: the value of a row whose feature the fork turns off.
-    FeatureDisabled,
+    /// slot_modded: Check for Updates' note that slot itself is never updated.
+    SlotUpdateDisabled,
     /// slot_modded: Startup Screen values.
     Last,
     Gba,
@@ -1103,7 +1096,7 @@ impl QuickValue {
         QuickValue::Both,
         QuickValue::Icon,
         QuickValue::Percentage,
-        QuickValue::FeatureDisabled,
+        QuickValue::SlotUpdateDisabled,
         QuickValue::Last,
         QuickValue::Gba,
         QuickValue::Gb,
@@ -1169,7 +1162,7 @@ impl QuickValue {
             QuickValue::Both => "Both",
             QuickValue::Icon => "Icon",
             QuickValue::Percentage => "Percentage",
-            QuickValue::FeatureDisabled => "(feature disabled)",
+            QuickValue::SlotUpdateDisabled => "(slot update disabled)",
             QuickValue::Last => "Last Used",
             QuickValue::Gba => "GBA",
             QuickValue::Gb => "GB",
@@ -1274,9 +1267,6 @@ const WARNING_PX: f32 = 22.0;
 const WARNING_GAP: u32 = 10;
 
 pub fn quick_label_face(row: QuickRow, lit: bool) -> UndoFace {
-    if row.disabled() {
-        return quick_placeholder_face(row.label(), lit);
-    }
     quick_text_face(row.label(), if lit { MENU_INK } else { DIM_INK })
 }
 
@@ -1370,13 +1360,44 @@ pub(crate) fn quick_text_face(label: &str, colour: [u8; 3]) -> UndoFace {
     quick_text_face_at(label, colour, MENU_PX)
 }
 
-/// slot_modded: "(feature disabled)" is set this small so it fits beside
-/// "Check for Updates" on a 640 wide screen.
-const DISABLED_PX: f32 = 14.0;
+/// slot_modded: Check for Updates' two notes are set this small so they fit
+/// beside "Check for Updates" on a 640 wide screen.
+const UPDATER_PX: f32 = 13.0;
+/// slot_modded: how far each note sits from the row's middle.
+const UPDATER_HALF_GAP: i32 = 8;
 
-/// slot_modded: the greyed value of a row the fork turns off.
-pub fn quick_disabled_face(text: &str, lit: bool) -> UndoFace {
-    quick_text_face_at(text, if lit { DIM_INK } else { FAINT_INK }, DISABLED_PX)
+/// slot_modded: Check for Updates' value, two right-aligned lines: slot
+/// itself is never updated (grey), BaseOS still is (white).
+pub fn quick_updater_face(lit: bool) -> UndoFace {
+    let off = quick_text_face_at(
+        QuickValue::SlotUpdateDisabled.text(),
+        if lit { DIM_INK } else { FAINT_INK },
+        UPDATER_PX,
+    );
+    let on = quick_text_face_at(
+        "(BaseOS update enabled)",
+        if lit { MENU_INK } else { DIM_INK },
+        UPDATER_PX,
+    );
+    let w = off.w.max(on.w);
+    let mut rgba = vec![0u8; (w * MENU_H * 4) as usize];
+    for (face, dy) in [(&off, -UPDATER_HALF_GAP), (&on, UPDATER_HALF_GAP)] {
+        let dx = w - face.w;
+        for y in 0..face.h {
+            let to = y as i32 + dy;
+            if !(0..MENU_H as i32).contains(&to) {
+                continue;
+            }
+            for x in 0..face.w {
+                let from = ((y * face.w + x) * 4) as usize;
+                let at = ((to as u32 * w + dx + x) * 4) as usize;
+                if face.rgba[from + 3] > rgba[at + 3] {
+                    rgba[at..at + 4].copy_from_slice(&face.rgba[from..from + 4]);
+                }
+            }
+        }
+    }
+    UndoFace { rgba, w, h: MENU_H }
 }
 
 fn quick_text_face_at(label: &str, colour: [u8; 3], px: f32) -> UndoFace {

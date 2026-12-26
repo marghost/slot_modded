@@ -1779,7 +1779,7 @@ impl UiFaces {
                 .iter()
                 .map(|v| {
                     [false, true].map(|lit| match v {
-                        QuickValue::FeatureDisabled => slot_ui::quick_disabled_face(v.text(), lit),
+                        QuickValue::SlotUpdateDisabled => slot_ui::quick_updater_face(lit),
                         _ => quick_value_face(v.text(), lit),
                     })
                 })

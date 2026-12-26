@@ -3026,7 +3026,8 @@ impl App {
             } else {
                 QuickValue::Hide
             }),
-            QuickRow::CheckUpdates => Some(QuickValue::FeatureDisabled),
+            // slot_modded: the updater offers BaseOS only, see `check_baseos_with`.
+            QuickRow::CheckUpdates => Some(QuickValue::SlotUpdateDisabled),
             QuickRow::StartupScreen => Some(startup_value(self.state.startup_screen)),
             QuickRow::BatteryDisplay => Some(match self.state.battery_display {
                 BatteryDisplay::Both => QuickValue::Both,
@@ -13919,10 +13920,6 @@ impl App {
     }
 
     fn open_check_for_updates(&mut self) {
-        // slot_modded: the updater is off, see `QuickRow::disabled`.
-        if QuickRow::CheckUpdates.disabled() {
-            return;
-        }
         if self.update_offered() {
             self.check_for_update();
         }
@@ -14759,7 +14756,6 @@ impl App {
     }
 
     pub fn update_text(&self) -> Option<(String, String)> {
-        let running = crate::build_info::Build::current().version;
         let retry = "Nothing was changed. Try again later.";
         let (title, detail) = match self.update.as_ref()? {
             UpdateState::Checking => ("Checking for updates".into(), String::new()),
@@ -14775,9 +14771,13 @@ impl App {
                 "Battery is low".into(),
                 "Plug in before updating BaseOS. A installs anyway.".into(),
             ),
+            // slot_modded: the updater checks BaseOS only.
             UpdateState::UpToDate => (
-                "slot is up to date".into(),
-                format!("{running} is the latest version."),
+                "BaseOS is up to date".into(),
+                match crate::baseos::var("BASEOS_VERSION") {
+                    Some(v) => format!("{v} is the latest version."),
+                    None => "No BaseOS to update here.".into(),
+                },
             ),
             UpdateState::CheckFailed => (
                 "Could not fetch update info".into(),

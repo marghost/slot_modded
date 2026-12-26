@@ -399,6 +399,32 @@ pub fn check_with(
     }
 }
 
+/// slot_modded: the fork's check, for BaseOS only. A slot update would put
+/// upstream's slot over slot_modded, so it is never offered; BaseOS updates
+/// go through `baseos-update` and leave `System/slot` alone. What versions.json
+/// says about slot is not read, so a slot entry the fork can't parse doesn't
+/// stop a BaseOS update. With no BaseOS (the PC) there is nothing to offer.
+pub fn check_baseos_with(
+    now_unix: u64,
+    fetch: &mut dyn FnMut(&str) -> Result<Vec<u8>, UpdateFail>,
+    baseos: Option<(&str, &str)>,
+) -> UpdateEvent {
+    if clock_is_wrong(now_unix) {
+        return UpdateEvent::Failed(UpdateFail::Clock);
+    }
+    let Some((target, running)) = baseos else {
+        return UpdateEvent::UpToDate;
+    };
+    let body = match fetch(LATEST).and_then(|b| String::from_utf8(b).map_err(|_| UpdateFail::Bad)) {
+        Ok(body) => body,
+        Err(e) => return UpdateEvent::Failed(e),
+    };
+    match parse_baseos(&body, target, running).filter(|r| newer(&r.version, &r.running)) {
+        Some(r) => UpdateEvent::Available(vec![r]),
+        None => UpdateEvent::UpToDate,
+    }
+}
+
 pub fn install_with(
     root: &Path,
     fetch: &mut dyn FnMut(&str) -> Result<Vec<u8>, UpdateFail>,
@@ -680,13 +706,11 @@ fn run(root: &Path, job: &UpdateJob, ticket: &Ticket, tx: &Sender<UpdateEvent>) 
         UpdateJob::Check => {
             let target = crate::baseos::var("BASEOS_TARGET");
             let version = crate::baseos::var("BASEOS_VERSION");
-            check_with(
+            // slot_modded: BaseOS only, see `check_baseos_with`.
+            check_baseos_with(
                 now_unix(),
                 &mut |url| fetch(url, API_TIMEOUT, &mut |_| {}),
-                Running {
-                    slot: crate::build_info::Build::current().version,
-                    baseos: target.as_deref().zip(version.as_deref()),
-                },
+                target.as_deref().zip(version.as_deref()),
             )
         }
         UpdateJob::Install(release) => {
