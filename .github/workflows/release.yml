@@ -122,7 +122,6 @@ jobs:
           gh release create "$GITHUB_REF_NAME" "$ZIP" --repo "$GITHUB_REPOSITORY" \
             --title "$GITHUB_REF_NAME" --notes-file notes.md
 
-      - name: Publish versions.json with the site
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main
+      # slot_modded: upstream's "Publish versions.json with the site" step ran
+      # pages.yml here. The fork has no site (pages.yml is disabled), so that
+      # step failed every release with HTTP 422 after the release was made.
