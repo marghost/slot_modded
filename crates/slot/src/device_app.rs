@@ -19,8 +19,26 @@ const STEP_TIMEOUT: Duration = Duration::from_millis(12);
 
 const LOG_SYNC: Duration = Duration::from_secs(1);
 
+/// slot_modded (from keeponjammin/slot-pico): hands the device to a port and
+/// takes it back. slot keeps its window meanwhile, and renews its surface
+/// after: the port has drawn into the screen since.
+fn hand_to_port(
+    root: &std::path::Path,
+    script: &std::path::Path,
+    surface: &mut dyn Surface,
+    seated: Option<slot::ports::Still>,
+) {
+    slot::ports::play(root, script, seated);
+    if let Err(e) = surface.renew() {
+        eprintln!("slot: ports: could not renew the surface: {e}");
+    }
+    eprintln!("slot: ports: slot again at {:.1} ms", slot::boot_time::ms());
+}
+
 pub fn run() {
     slot::boot_time::mark("start");
+    // slot_modded: a port left running by a crash of slot's is stopped.
+    slot::ports::reap_orphan(&slot::ports::group_path());
     let _ = std::thread::Builder::new()
         .name("slot-fonts".into())
         .spawn(slot_ui::warm_fonts);
@@ -136,6 +154,8 @@ pub fn run() {
     let (mut repeats, mut shown_at) = (0u32, None::<Instant>);
     let mut stages = Stages::default();
     let mut bottom_blank = false;
+    // slot_modded: the port about to be handed over, in the slot with the screen still off.
+    let mut seated: Option<slot::ports::Still> = None;
     let mut standby = Standby::new();
     loop {
         // slot_modded: rest instead of drawing while the lid is shut.
@@ -170,6 +190,12 @@ pub fn run() {
         frontend.set_ds_touch(input.touch());
         if frontend.restarting() {
             frontend.restart();
+        }
+        // slot_modded: a port seated and held gets the device until it quits.
+        if let Some(slot::outside::Outside::Port(script)) = frontend.take_hand_off() {
+            hand_to_port(&root, &script, surface.as_mut(), seated.take());
+            frontend.back_from_outside(&mut input);
+            continue;
         }
         if frontend.relaunching() {
             frontend.relaunch();
@@ -209,6 +235,19 @@ pub fn run() {
             return;
         }
         let swap_took = swap.elapsed();
+        // slot_modded: the port about to be handed over, in the slot with the screen still
+        // off: what the port powers off into when it leaves. The panel shows a frame or two
+        // after it is swapped: take it again on every such frame, so the last one taken has
+        // the cart at rest in the slot.
+        match frontend.app().seated_outside() {
+            true if frontend.app().seated_dark() => {
+                if let Some(still) = slot::ports::Still::take() {
+                    seated = Some(still);
+                }
+            }
+            true => {}
+            false => seated = None,
+        }
         let bottom_began = Instant::now();
         if let Some(pass) = ds.as_ref() {
             let power = frontend.ds_frame().map(|_| frontend.screen_power());

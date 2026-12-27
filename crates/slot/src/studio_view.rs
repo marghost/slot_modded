@@ -82,7 +82,8 @@ pub struct Layout {
 pub fn layout(canvas_w: f32, platform: Platform) -> Layout {
     let narrow = canvas_w < 700.0;
     let (w, ratio) = match platform {
-        Platform::Gba | Platform::Gbav => (
+        // slot_modded: ports are GBA-shaped carts
+        Platform::Gba | Platform::Gbav | Platform::Ports => (
             if narrow {
                 268.0
             } else {
@@ -106,7 +107,8 @@ pub fn layout(canvas_w: f32, platform: Platform) -> Layout {
         ),
     };
     let inset = match platform {
-        Platform::Gba | Platform::Gbav => 0.0,
+        // slot_modded: ports are GBA-shaped carts
+        Platform::Gba | Platform::Gbav | Platform::Ports => 0.0,
         #[cfg(feature = "nds")]
         Platform::Nds => 0.0,
         Platform::Gb | Platform::Gbc => w * GB_ART_INSET / GB_CART_W as f32,
@@ -115,7 +117,10 @@ pub fn layout(canvas_w: f32, platform: Platform) -> Layout {
     let (sin, cos) = CART_TILT.to_radians().abs().sin_cos();
     let wide = (w - 2.0 * inset) * cos + h * sin;
     let sticker = match platform {
-        Platform::Gba | Platform::Gbav => slot_ui::LABEL_W as f32 / slot_ui::CART_W as f32,
+        // slot_modded: ports are GBA-shaped carts
+        Platform::Gba | Platform::Gbav | Platform::Ports => {
+            slot_ui::LABEL_W as f32 / slot_ui::CART_W as f32
+        }
         #[cfg(feature = "nds")]
         Platform::Nds => slot_ui::DS_LABEL_W as f32 / slot_ui::DS_CART_W as f32,
         Platform::Gb | Platform::Gbc => slot_ui::GB_LABEL_W as f32 / GB_CART_W as f32,
@@ -715,7 +720,10 @@ pub fn well_of(cart: &slot_store::Cart) -> [u32; 4] {
 
 pub fn shelf_rect(canvas: slot_gfx::Canvas, cart: &slot_store::Cart) -> [f32; 4] {
     let (w, h) = match cart.platform {
-        Platform::Gba | Platform::Gbav => (slot_ui::CART_W as f32, slot_ui::CART_H as f32),
+        // slot_modded: ports are GBA-shaped carts
+        Platform::Gba | Platform::Gbav | Platform::Ports => {
+            (slot_ui::CART_W as f32, slot_ui::CART_H as f32)
+        }
         #[cfg(feature = "nds")]
         Platform::Nds => (slot_ui::DS_CART_W as f32, slot_ui::DS_CART_H as f32),
         Platform::Gb | Platform::Gbc => (GB_CART_W as f32, GB_CART_H as f32),

@@ -1,3 +1,10 @@
+// slot_modded: PortMaster ports and the hand-off to them, kept in files of their own.
+mod hand_off;
+mod ports_app;
+
+use hand_off::FIRST_STEP_S;
+pub use hand_off::HAND_OFF_AT;
+
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -76,7 +83,8 @@ const DS_CLICK_GAP_S: f32 = 0.53;
 
 pub const POWER_ON_S: f32 = 0.22;
 
-const POWER_OFF_S: f32 = 0.16;
+// slot_modded: pub(crate) for a port to power off into the seated cart as a game does.
+pub(crate) const POWER_OFF_S: f32 = 0.16;
 
 const FOOTER_SLIDE_S: f32 = POWER_ON_S;
 const GIFT_REACH: i32 = 4;
@@ -700,6 +708,9 @@ pub struct App {
     link_transport: Option<(u16, Box<dyn LinkChannel>)>,
     restarting: bool,
     relaunching: bool,
+    // slot_modded: PortMaster ports.
+    ports_app: ports_app::PortsApp,
+    hand_off: hand_off::HandOff,
     repairing: bool,
     repair_prompt: bool,
     reset_prompt: Option<QuickRow>,
@@ -1245,6 +1256,8 @@ impl App {
             link_transport: None,
             restarting: false,
             relaunching: false,
+            ports_app: Default::default(),
+            hand_off: Default::default(),
             repairing: false,
             repair_prompt: false,
             reset_prompt: None,
@@ -1402,10 +1415,13 @@ impl App {
         slot_store::header_index::load(root);
         crate::boot_time::mark("root");
         let carts = scan(root).unwrap_or_default();
+        // slot_modded: the PortMaster cart only beside other ports, never in Kid Mode.
+        let carts = ports_app::playable_on(root, carts);
         retain_headers(&carts);
         crate::boot_time::mark("scan");
         let mut app = App::new(carts);
         app.root = Some(root.to_path_buf());
+        app.start_port_labels(); // slot_modded
         app.loading = loading;
         app.state = read_slot_state(root);
         let turbo_off = slot_store::legacy_turbo_off(root);
@@ -1474,6 +1490,10 @@ impl App {
         };
         self.phase = Phase::Shelf;
         match seated {
+            // slot_modded: a port left in the slot by a crash or a power cut is ejected.
+            Some((at, i)) if self.hands_off(&self.shelves[at].1.carts[i]) => {
+                self.eject_seated(at, i)
+            }
             Some((at, i)) => {
                 self.shelf_at = at;
                 self.shelf_mut().select(i);
@@ -3029,6 +3049,7 @@ impl App {
             // slot_modded: the updater offers BaseOS only, see `check_baseos_with`.
             QuickRow::CheckUpdates => Some(QuickValue::SlotUpdateDisabled),
             QuickRow::StartupScreen => Some(startup_value(self.state.startup_screen)),
+            QuickRow::PortsShelf => Some(QuickValue::flag(self.state.ports_shelf)), // slot_modded
             QuickRow::BatteryDisplay => Some(match self.state.battery_display {
                 BatteryDisplay::Both => QuickValue::Both,
                 BatteryDisplay::Icon => QuickValue::Icon,
@@ -3286,7 +3307,12 @@ impl App {
         let Some(at) = self.rack_at(Rack::AllGames) else {
             return;
         };
-        let mut carts: Vec<Cart> = self.carts().cloned().collect();
+        let mut carts: Vec<Cart> = self
+            .carts()
+            // slot_modded: the PortMaster cart is no game for All Games.
+            .filter(|c| !(c.platform == Platform::Ports && crate::ports::is_portmaster(&c.rom)))
+            .cloned()
+            .collect();
         carts.sort_by(|a, b| {
             (slot_store::sort_key(&a.stem), a.platform as u8)
                 .cmp(&(slot_store::sort_key(&b.stem), b.platform as u8))
@@ -3332,6 +3358,7 @@ impl App {
         }
         self.state.kid_mode = to;
         self.persist();
+        self.restock_ports(); // slot_modded: Kid Mode hides the PortMaster cart
     }
 
     fn step_kid_shelf(&mut self, right: bool) {
@@ -3355,6 +3382,7 @@ impl App {
         self.kid_unlocked = true;
         self.kid_lock_on_close = true;
         self.persist();
+        self.restock_ports(); // slot_modded: Kid Mode hides the PortMaster cart
     }
 
     fn lock_kid_on_close(&mut self) {
@@ -3426,7 +3454,8 @@ impl App {
 
     fn bezel_pick(&mut self, platform: Platform) -> &mut BezelPick {
         match platform {
-            Platform::Gba | Platform::Gbav => &mut self.state.bezel_gba,
+            // slot_modded: ports are GBA-shaped carts
+            Platform::Gba | Platform::Gbav | Platform::Ports => &mut self.state.bezel_gba,
             #[cfg(feature = "nds")]
             Platform::Nds => &mut self.state.bezel_gba,
             Platform::Gb => &mut self.state.bezel_gb,
@@ -3436,7 +3465,8 @@ impl App {
 
     pub fn resolved_bezel(&self, platform: Platform) -> BezelPick {
         let pick = match platform {
-            Platform::Gba | Platform::Gbav => &self.state.bezel_gba,
+            // slot_modded: ports are GBA-shaped carts
+            Platform::Gba | Platform::Gbav | Platform::Ports => &self.state.bezel_gba,
             #[cfg(feature = "nds")]
             Platform::Nds => &self.state.bezel_gba,
             Platform::Gb => &self.state.bezel_gb,
@@ -3492,7 +3522,8 @@ impl App {
 
     fn overlay_pick(&mut self, platform: Platform) -> &mut Option<String> {
         match platform {
-            Platform::Gba | Platform::Gbav => &mut self.state.overlay_gba,
+            // slot_modded: ports are GBA-shaped carts
+            Platform::Gba | Platform::Gbav | Platform::Ports => &mut self.state.overlay_gba,
             #[cfg(feature = "nds")]
             Platform::Nds => &mut self.state.overlay_nds,
             Platform::Gb => &mut self.state.overlay_gb,
@@ -3502,7 +3533,8 @@ impl App {
 
     pub fn resolved_overlay(&self, platform: Platform) -> Option<slot_store::OverlayEntry> {
         let pick = match platform {
-            Platform::Gba | Platform::Gbav => &self.state.overlay_gba,
+            // slot_modded: ports are GBA-shaped carts
+            Platform::Gba | Platform::Gbav | Platform::Ports => &self.state.overlay_gba,
             #[cfg(feature = "nds")]
             Platform::Nds => &self.state.overlay_nds,
             Platform::Gb => &self.state.overlay_gb,
@@ -4345,6 +4377,10 @@ impl App {
     }
 
     fn picture(&self) -> (Sizing, [f32; 4]) {
+        // slot_modded: a port shows its boot screen, made to the panel's shape.
+        if self.seated_outside() {
+            return (Sizing::Panel, WHOLE_TEXTURE);
+        }
         let platform = self.playing_platform();
         video_mode::picture_for(
             platform,
@@ -4356,7 +4392,8 @@ impl App {
 
     fn scale_of(&self, platform: Platform) -> Scale {
         match platform {
-            Platform::Gba | Platform::Gbav => self.state.scale_gba,
+            // slot_modded: ports are GBA-shaped carts
+            Platform::Gba | Platform::Gbav | Platform::Ports => self.state.scale_gba,
             #[cfg(feature = "nds")]
             Platform::Nds => self.state.scale_gba,
             Platform::Gb => self.state.scale_gb,
@@ -4368,7 +4405,8 @@ impl App {
         match platform {
             Platform::Gb => self.state.stretch_gb,
             Platform::Gbc => self.state.stretch_gbc,
-            Platform::Gba | Platform::Gbav => Stretch::Classic,
+            // slot_modded: ports are GBA-shaped carts
+            Platform::Gba | Platform::Gbav | Platform::Ports => Stretch::Classic,
             #[cfg(feature = "nds")]
             Platform::Nds => Stretch::Classic,
         }
@@ -4505,7 +4543,8 @@ impl App {
             (at + n - 1) % n
         }];
         match platform {
-            Platform::Gba | Platform::Gbav => self.state.scale_gba = to,
+            // slot_modded: ports are GBA-shaped carts
+            Platform::Gba | Platform::Gbav | Platform::Ports => self.state.scale_gba = to,
             #[cfg(feature = "nds")]
             Platform::Nds => self.state.scale_gba = to,
             Platform::Gb => self.state.scale_gb = to,
@@ -5180,6 +5219,8 @@ impl App {
             Platform::Gba | Platform::Gbav => self.gba_shader(),
             #[cfg(feature = "nds")]
             Platform::Nds => Shader::Off,
+            // slot_modded: a port draws the panel itself.
+            Platform::Ports => Shader::Off,
             Platform::Gb => self.state.shader_gb,
             Platform::Gbc => self.state.shader_gbc,
         }
@@ -5210,6 +5251,8 @@ impl App {
             Platform::Gba | Platform::Gbav => self.state.colour_correction_gba,
             #[cfg(feature = "nds")]
             Platform::Nds => false,
+            // slot_modded: a port draws the panel itself.
+            Platform::Ports => false,
             Platform::Gb => self.state.colour_correction_gb,
             Platform::Gbc => self.state.colour_correction_gbc,
         }
@@ -5220,6 +5263,8 @@ impl App {
             Platform::Gba | Platform::Gbav => self.state.blending_gba,
             #[cfg(feature = "nds")]
             Platform::Nds => Blending::Off,
+            // slot_modded: a port draws the panel itself.
+            Platform::Ports => Blending::Off,
             Platform::Gb => self.state.blending_gb,
             Platform::Gbc => self.state.blending_gbc,
         }
@@ -6303,6 +6348,7 @@ impl App {
                 | Action::BrightnessDown
         );
         let adjusts = self.fetch_art.is_some()
+            || self.ports_page_open() // slot_modded
             || self.studio.is_some()
             || (self.server.is_some() && server_adjusts);
         if adjusts && self.adjust(action) {
@@ -6310,6 +6356,10 @@ impl App {
         }
         if self.fetch_art.is_some() {
             return self.fetch_art_input(action);
+        }
+        // slot_modded: the page getting the ports runtime.
+        if self.ports_page_open() {
+            return self.ports_page_input(action);
         }
         if self.studio.is_some() {
             return self.studio_input(action);
@@ -6827,6 +6877,7 @@ impl App {
             | QuickRow::ShowTitles
             | QuickRow::BatteryDisplay
             | QuickRow::StartupScreen
+            | QuickRow::PortsShelf
             | QuickRow::KidMode
             | QuickRow::KidShelf
             | QuickRow::Wallpaper
@@ -7047,6 +7098,12 @@ impl App {
             self.persist();
             return;
         }
+        // slot_modded: the PortMaster cart comes and goes on the Ports shelf at once.
+        if row == QuickRow::PortsShelf {
+            self.state.ports_shelf = !self.state.ports_shelf;
+            self.persist();
+            return self.restock_ports();
+        }
         if row == QuickRow::LidOff {
             let n = LID_OFF_MIN.len();
             let at = LID_OFF_MIN
@@ -7125,6 +7182,7 @@ impl App {
             QuickRow::Theme => s.appearance = s.appearance.toggle(),
             QuickRow::BatteryDisplay => s.battery_display = s.battery_display.step(right),
             QuickRow::StartupScreen => s.startup_screen = s.startup_screen.step(right),
+            QuickRow::PortsShelf => {} // slot_modded: changed above, with a rescan
             QuickRow::WallpaperTint => s.wallpaper_tint = s.wallpaper_tint.step(right),
             QuickRow::ScreenGeneral
             | QuickRow::Brightness
@@ -7262,7 +7320,10 @@ impl App {
         }
         let gba_shaders = self.gba_shaders();
         let (shader, choices) = match self.playing_platform() {
-            Platform::Gba | Platform::Gbav => (&mut self.state.shader_gba, gba_shaders),
+            // slot_modded: ports are GBA-shaped carts
+            Platform::Gba | Platform::Gbav | Platform::Ports => {
+                (&mut self.state.shader_gba, gba_shaders)
+            }
             #[cfg(feature = "nds")]
             Platform::Nds => (&mut self.state.shader_gba, gba_shaders),
             Platform::Gb => (&mut self.state.shader_gb, &Shader::GB[..]),
@@ -7317,7 +7378,8 @@ impl App {
         }
         if action == Action::ColourCorrectionToggle {
             let row = match self.playing_platform() {
-                Platform::Gba | Platform::Gbav => QuickRow::GbaColourCorrection,
+                // slot_modded: ports are GBA-shaped carts
+                Platform::Gba | Platform::Gbav | Platform::Ports => QuickRow::GbaColourCorrection,
                 #[cfg(feature = "nds")]
                 Platform::Nds => QuickRow::GbaColourCorrection,
                 Platform::Gb => QuickRow::GbColourCorrection,
@@ -7555,6 +7617,7 @@ impl App {
         self.poll_ble();
         self.keep_ble_warm();
         self.poll_invites();
+        self.poll_ports(); // slot_modded
         self.sync_prejoin();
         self.settle_switch();
         self.sync_bottom_backlight();
@@ -7595,6 +7658,8 @@ impl App {
         let at = self.shelf_at;
         let fly = self.ds_fly_rates();
         let clicks = self.cart_clicks();
+        // slot_modded: a port's cart sets off gently however long the frame before took.
+        let outside = self.hand_off.seated;
         let next = match &mut self.phase {
             Phase::Shelf => {
                 let shelf = &mut self.shelves[at].1;
@@ -7614,6 +7679,10 @@ impl App {
                 ..
             } => {
                 let was = *t;
+                let dt = match (outside, was) {
+                    (true, 0.0) => dt.min(FIRST_STEP_S),
+                    _ => dt,
+                };
                 *t += match *t < SEATED_AT {
                     true => dt * fly.0,
                     false => dt,
@@ -7672,6 +7741,7 @@ impl App {
         }
         self.step_screen(dt);
         self.step_footer(dt);
+        self.hand_off_when_seated(); // slot_modded
     }
 
     fn step_screen(&mut self, dt: f32) {
@@ -7907,6 +7977,8 @@ impl App {
             return None;
         }
         let lit = match self.playing_platform() {
+            // slot_modded: a port's screen, until its boot screen is made.
+            _ if self.hand_off.seated => [0x00, 0x00, 0x00],
             Platform::Gb => [0x9b, 0xa5, 0x82],
             _ => [0xe6, 0xe4, 0xda],
         };
@@ -8688,6 +8760,11 @@ impl App {
             self.draw_fetch_art(out);
             return self.hud.draw(self.canvas(), self.now(), out);
         }
+        // slot_modded: the page getting the ports runtime.
+        if self.ports_page_open() && !matches!(self.phase, Phase::Doze { .. }) {
+            self.draw_ports_page(out);
+            return self.hud.draw(self.canvas(), self.now(), out);
+        }
         if self.studio.is_some() && !matches!(self.phase, Phase::Doze { .. }) {
             self.draw_studio(out);
             return self.hud.draw(self.canvas(), self.now(), out);
@@ -8870,11 +8947,13 @@ impl App {
                 return self.hud.draw(self.canvas(), self.now(), out);
             }
             Phase::Inserting { .. } if self.powering_up() && self.framed_panel() => {
-                self.draw_powering(out)
+                self.draw_powering(out);
+                self.draw_boot_screen(out); // slot_modded
             }
             Phase::Inserting { cart, .. } if self.powering_up() => {
                 self.draw_background(out);
                 self.chrome(cart, 0.0, out);
+                self.draw_boot_screen(out); // slot_modded
             }
             Phase::Inserting { cart, resumed, .. } => {
                 if !resumed {
@@ -11040,8 +11119,14 @@ impl App {
         }) else {
             return;
         };
+        // slot_modded: a port goes in only with the runtime on the card.
+        if platform == Platform::Ports && !self.port_may_insert(at) {
+            return;
+        }
         self.remember_shelves(false);
         self.seated_platform = Some(platform);
+        let outside = platform == Platform::Ports;
+        self.seat_outside(at, outside); // slot_modded
         eprintln!(
             "slot: launch: insert {cart} at {:.1} ms",
             crate::boot_time::ms()
@@ -11051,7 +11136,8 @@ impl App {
         self.refused_from = None;
         self.sunlight_manual = None;
         self.stop_romm();
-        if let Some(mark) = &self.loading {
+        // slot_modded: a port never loads a core here, so it cannot take slot down loading.
+        if let Some(mark) = self.loading.as_ref().filter(|_| !outside) {
             mark.set(&cart);
             self.marked = true;
             self.playing_since = None;
@@ -11298,6 +11384,10 @@ impl App {
         let Some(cart) = self.shelf().carts.get(self.shelf().index) else {
             return;
         };
+        // slot_modded: a port has no core to pick.
+        if cart.platform == Platform::Ports {
+            return;
+        }
         let seat =
             slot_store::core_for_platform(&root, &cart.stem, cart.platform, self.state.gb_core);
         let now = self.now();
@@ -11571,7 +11661,7 @@ impl App {
     }
 
     fn wifi_wanted(&self) -> bool {
-        matches!(
+        (matches!(
             self.phase,
             Phase::Shelf
                 | Phase::QuickMenu { .. }
@@ -11583,6 +11673,8 @@ impl App {
                 | Phase::RommPair
                 | Phase::Unwrap { .. }
         ) && self.seated_cart().is_none()
+            // slot_modded: PortMaster looks for the network as it starts.
+            || self.portmaster_seated())
             && !self.link_active()
             && self.prejoin.is_none()
             && !self.shutting_down()
@@ -13375,7 +13467,8 @@ impl App {
             return;
         };
         let (scale, well) = match scene.cart.platform {
-            Platform::Gba | Platform::Gbav => (
+            // slot_modded: ports are GBA-shaped carts
+            Platform::Gba | Platform::Gbav | Platform::Ports => (
                 1.0,
                 [
                     slot_ui::LABEL_X,
@@ -13795,6 +13888,7 @@ impl App {
     }
 
     fn adopt_rescan(&mut self, carts: Vec<Cart>) {
+        let carts = self.ports_playable(carts); // slot_modded
         retain_headers(&carts);
         if let Some(root) = self.root.clone() {
             self.gifts.retain_games(&root, &carts);
@@ -16620,7 +16714,8 @@ struct OverlayScan {
 
 pub fn overlay_slot(platform: Platform) -> usize {
     match platform {
-        Platform::Gba | Platform::Gbav => 0,
+        // slot_modded: ports are GBA-shaped carts
+        Platform::Gba | Platform::Gbav | Platform::Ports => 0,
         Platform::Gb => 1,
         Platform::Gbc => 2,
         #[cfg(feature = "nds")]
@@ -16630,7 +16725,8 @@ pub fn overlay_slot(platform: Platform) -> usize {
 
 fn bezel_slot(platform: Platform) -> usize {
     match platform {
-        Platform::Gba | Platform::Gbav => 0,
+        // slot_modded: ports are GBA-shaped carts
+        Platform::Gba | Platform::Gbav | Platform::Ports => 0,
         #[cfg(feature = "nds")]
         Platform::Nds => 0,
         Platform::Gb => 1,

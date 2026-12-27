@@ -86,7 +86,8 @@ const DS_LABEL: (u32, u32, u32, u32) = (DS_LABEL_X, DS_LABEL_Y, DS_LABEL_W, DS_L
 
 pub fn folder_gb_shell(cart: &Cart) -> Option<GbShell> {
     match cart.platform {
-        Platform::Gba | Platform::Gbav => None,
+        // slot_modded: ports are GBA-shaped carts
+        Platform::Gba | Platform::Gbav | Platform::Ports => None,
         #[cfg(feature = "nds")]
         Platform::Nds => None,
         Platform::Gb | Platform::Gbc => Some(match cart.shell.map(|c| c.outline) {
@@ -127,7 +128,8 @@ pub fn shelf_shape(cart: &Cart) -> (Option<GbShell>, bool) {
 
 pub fn gb_shell_of(cart: &Cart) -> Option<GbShell> {
     match cart.platform {
-        Platform::Gba | Platform::Gbav => None,
+        // slot_modded: ports are GBA-shaped carts
+        Platform::Gba | Platform::Gbav | Platform::Ports => None,
         #[cfg(feature = "nds")]
         Platform::Nds => None,
         Platform::Gb | Platform::Gbc => Some(match cart.shell.map(|c| c.outline) {
@@ -211,7 +213,8 @@ const GB_SEATED_H: u32 = 259;
 
 pub fn seated_box(platform: Platform) -> (u32, u32) {
     match platform {
-        Platform::Gba | Platform::Gbav => (SEATED_W, SEATED_H),
+        // slot_modded: ports are GBA-shaped carts
+        Platform::Gba | Platform::Gbav | Platform::Ports => (SEATED_W, SEATED_H),
         #[cfg(feature = "nds")]
         Platform::Nds => (
             (SEATED_H * bitmaps::DS_CART_W + bitmaps::DS_CART_H / 2) / bitmaps::DS_CART_H,
@@ -223,7 +226,8 @@ pub fn seated_box(platform: Platform) -> (u32, u32) {
 
 pub fn cart_box(platform: Platform) -> (u32, u32) {
     let s = spec(match platform {
-        Platform::Gba | Platform::Gbav => Shape::Gba,
+        // slot_modded: ports are GBA-shaped carts
+        Platform::Gba | Platform::Gbav | Platform::Ports => Shape::Gba,
         #[cfg(feature = "nds")]
         Platform::Nds => Shape::Ds,
         Platform::Gb | Platform::Gbc => Shape::Gb(GbShell::Notched),

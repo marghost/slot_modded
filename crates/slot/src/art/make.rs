@@ -16,7 +16,13 @@ pub enum Kind {
     Logo,
 }
 
-fn encoded(width: u32, height: u32, color: png::ColorType, pixels: &[u8]) -> Option<Vec<u8>> {
+// slot_modded: pub(crate) for the labels cut from a port's art.
+pub(crate) fn encoded(
+    width: u32,
+    height: u32,
+    color: png::ColorType,
+    pixels: &[u8],
+) -> Option<Vec<u8>> {
     let mut out = Vec::new();
     {
         let mut enc = png::Encoder::new(&mut out, width, height);

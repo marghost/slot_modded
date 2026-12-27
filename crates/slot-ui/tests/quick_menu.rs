@@ -103,6 +103,7 @@ fn the_rows_run_in_the_order_the_user_chose() {
             "Recents",
             "Game Titles",
             "Startup Screen",
+            "PortMaster Cart", // slot_modded
             "Kid Mode",
             "Kid Shelf"
         ]

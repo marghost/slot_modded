@@ -1,0 +1,37 @@
+#!/bin/bash
+#
+# SPDX-License-Identifier: MIT
+#
+# What ports do differently under slot. Ports source it after control.txt,
+# as mod_${CFW_NAME}.txt.
+
+CUR_TTY=/dev/null
+GODOT2_OPTS="-r ${DISPLAY_WIDTH}x${DISPLAY_HEIGHT} -f"
+GODOT_OPTS="--resolution ${DISPLAY_WIDTH}x${DISPLAY_HEIGHT} -f"
+
+# A port's message, as "Game files not found": slot shows it on the
+# port's loading screen, in place of its dots, until it is closed or the
+# game starts. slot names the file in SLOT_PORT_MESSAGE, and reads it as
+# the port runs: the message is written beside it and moved over it, so
+# slot never finds it half written, or empty, which would close it.
+pm_message() {
+  echo "$1"
+  [ -n "$SLOT_PORT_MESSAGE" ] &&
+    printf '%s\n' "$1" > "$SLOT_PORT_MESSAGE.$$" &&
+    mv -f "$SLOT_PORT_MESSAGE.$$" "$SLOT_PORT_MESSAGE"
+  return 0
+}
+
+pm_message_close() {
+  [ -n "$SLOT_PORT_MESSAGE" ] && : > "$SLOT_PORT_MESSAGE"
+  return 0
+}
+
+# Ports call this right before the game starts. Many older ones never do,
+# and start gptokeyb in the background, so it cannot be what finds
+# gptokeyb's keyboard: the runtime's SDL looks for it itself, as it comes
+# (cores/sdl2/evdev-without-udev.patch).
+pm_platform_helper() {
+  pm_message_close 2>/dev/null
+  return 0
+}

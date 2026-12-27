@@ -565,6 +565,10 @@ impl Session {
             Phase::Inserting { cart, .. } => cart.clone(),
             _ => return,
         };
+        // slot_modded: a port has no core: slot hands it the device instead.
+        if self.app.seated_outside() {
+            return;
+        }
         if self.emu.is_none() && self.opening.is_none() {
             let (_, serial) = self.app.link_mode(&stem);
             self.spawn_core(&stem, serial);
@@ -756,4 +760,27 @@ pub(crate) fn trace() -> bool {
 
 fn launch(step: &str) {
     eprintln!("slot: launch: {step} at {:.1} ms", crate::boot_time::ms());
+}
+
+// slot_modded (from keeponjammin/slot-pico): the hand-off to a port, apart from upstream's
+// `impl Session` above.
+impl Session {
+    /// Closes slot's sound without waiting for the device to be let go, as a port takes it
+    /// over. `reopen_audio` opens it again.
+    pub fn close_audio_soon(&mut self) {
+        self.sink.close_soon();
+    }
+
+    pub fn reopen_audio(&mut self) {
+        if let Err(e) = self.sink.open(crate::audio::OUTPUT_HZ) {
+            eprintln!("slot: audio: {e}");
+        }
+    }
+
+    /// Learns which buttons are down from `events` without acting on them.
+    pub fn observe(&mut self, events: impl IntoIterator<Item = RawEvent>) {
+        for ev in events {
+            self.gestures.observe(ev);
+        }
+    }
 }

@@ -1,3 +1,7 @@
+// slot_modded (from keeponjammin/slot-pico): renewing the window surface after a port drew
+// into fb0, kept in a file of its own.
+mod renew;
+
 use std::ffi::{c_char, c_void, CString};
 
 use libloading::Library;
@@ -38,6 +42,7 @@ type SwapInterval = unsafe extern "C" fn(Ptr, i32) -> u32;
 type GetProcAddress = unsafe extern "C" fn(*const c_char) -> *const c_void;
 type GetError = unsafe extern "C" fn() -> i32;
 type Terminate = unsafe extern "C" fn(Ptr) -> u32;
+type DestroySurface = unsafe extern "C" fn(Ptr, Ptr) -> u32;
 
 pub(crate) struct Egl {
     pub(crate) get_display: GetDisplay,
@@ -54,6 +59,8 @@ pub(crate) struct Egl {
     pub(crate) get_proc_address: GetProcAddress,
     pub(crate) get_error: GetError,
     pub(crate) terminate: Terminate,
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    pub(crate) destroy_surface: DestroySurface,
     pub(crate) lib: Library,
 }
 
@@ -69,8 +76,9 @@ pub struct FbdevSurface {
     display: Ptr,
     surface: Ptr,
     context: Ptr,
+    config: Ptr,
     size: (u32, u32),
-    _window: Box<FbdevWindow>,
+    window: Box<FbdevWindow>,
 }
 
 #[cfg(unix)]
@@ -146,6 +154,7 @@ impl Egl {
                 get_proc_address: sym(&lib, "eglGetProcAddress")?,
                 get_error: sym(&lib, "eglGetError")?,
                 terminate: sym(&lib, "eglTerminate")?,
+                destroy_surface: sym(&lib, "eglDestroySurface")?,
                 lib,
             })
         }
@@ -248,8 +257,9 @@ impl FbdevSurface {
                 display,
                 surface,
                 context,
+                config,
                 size,
-                _window: window,
+                window,
             })
         }
     }
@@ -291,6 +301,15 @@ impl Surface for FbdevSurface {
 
     fn proc_address(&self, name: &str) -> *const c_void {
         gl_proc(&self.egl, &self.gles, name)
+    }
+
+    /// A new window surface on fb0, keeping the context and everything in it.
+    /// The GPU leaves out tiles it believes it already wrote into a buffer,
+    /// so after another program has drawn into fb0 the old surface's frames
+    /// would come out with that program's pixels in them. A new surface has
+    /// no such memory and writes every tile.
+    fn renew(&mut self) -> Result<(), GfxError> {
+        renew::renew(self)
     }
 }
 

@@ -20,6 +20,8 @@ pub struct Cart {
 impl Cart {
     pub fn read_header(&mut self) {
         match self.platform.hardware() {
+            // slot_modded: a port's script has no header; its name is the title.
+            Platform::Ports => {}
             Platform::Gba => {
                 if let Some((title, code)) = header_title_code(&self.rom) {
                     self.title = title;

@@ -452,6 +452,8 @@ pub struct SlotState {
     pub ff_sound: bool,
     /// slot_modded: Keep FF Pitch.
     pub ff_pitch: bool,
+    /// slot_modded: whether the PortMaster cart is on the Ports shelf.
+    pub ports_shelf: bool,
     pub colour_correction_gba: bool,
     pub colour_correction_gb: bool,
     pub colour_correction_gbc: bool,
@@ -647,6 +649,7 @@ impl Default for SlotState {
             ff_speed: FF_SPEED_DEFAULT,
             ff_sound: false,
             ff_pitch: false,
+            ports_shelf: true,
             colour_correction_gba: false,
             colour_correction_gb: false,
             colour_correction_gbc: false,
@@ -807,6 +810,7 @@ pub fn write_slot_state(root: &Path, s: &SlotState) -> std::io::Result<()> {
     text.push_str(&format!("resume_insert={}\n", s.resume_insert as u8));
     text.push_str(&format!("resume_power_on={}\n", s.resume_power_on as u8));
     text.push_str(&format!("ff_pitch={}\n", s.ff_pitch as u8));
+    text.push_str(&format!("ports_shelf={}\n", s.ports_shelf as u8));
     if let Some(min) = s.lid_off_min {
         text.push_str(&format!("lid_off_min={min}\n"));
     }
@@ -896,6 +900,7 @@ fn parse(text: &str) -> Option<SlotState> {
     let mut ff_speed = None;
     let mut ff_sound = None;
     let mut ff_pitch = None;
+    let mut ports_shelf = None;
     let mut colour_correction = None;
     let mut colour_correction_gba = None;
     let mut colour_correction_gb = None;
@@ -971,6 +976,7 @@ fn parse(text: &str) -> Option<SlotState> {
             "ff_speed" => ff_speed = ff_speed_value(value),
             "ff_sound" => ff_sound = flag(value),
             "ff_pitch" => ff_pitch = flag(value),
+            "ports_shelf" => ports_shelf = flag(value),
             "colour_correction" => colour_correction = flag(value),
             "colour_correction_gba" => colour_correction_gba = flag(value),
             "colour_correction_gb" => colour_correction_gb = flag(value),
@@ -1049,6 +1055,7 @@ fn parse(text: &str) -> Option<SlotState> {
         ff_speed: ff_speed.unwrap_or(fallback.ff_speed),
         ff_sound: ff_sound.unwrap_or(fallback.ff_sound),
         ff_pitch: ff_pitch.unwrap_or(fallback.ff_pitch),
+        ports_shelf: ports_shelf.unwrap_or(fallback.ports_shelf),
         colour_correction_gba: colour_correction_gba
             .or(colour_correction)
             .unwrap_or(fallback.colour_correction_gba),

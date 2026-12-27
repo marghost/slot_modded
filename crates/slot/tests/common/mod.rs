@@ -91,6 +91,9 @@ fn tmp_root() -> TempDir {
     for sub in slot::root::DIRS {
         std::fs::create_dir(d.path().join(sub)).expect("create content dir");
     }
+    // slot_modded: upstream's tests run on a card without the PortMaster cart;
+    // tests/fork_ports.rs takes this marker away to get it.
+    std::fs::write(d.path().join(slot::ports::PORTMASTER_STOCKED), b"").expect("stock marker");
     d
 }
 

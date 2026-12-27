@@ -20,7 +20,8 @@ pub const DS_H: u32 = 1104;
 
 pub fn size(platform: Platform) -> (u32, u32) {
     match platform {
-        Platform::Gba | Platform::Gbav => (W, H),
+        // slot_modded: ports are GBA-shaped carts
+        Platform::Gba | Platform::Gbav | Platform::Ports => (W, H),
         #[cfg(feature = "nds")]
         Platform::Nds => (DS_W, DS_H),
         Platform::Gb | Platform::Gbc => (GB_W, GB_H),

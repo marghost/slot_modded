@@ -43,12 +43,18 @@ pub enum Toast {
     /// slot_modded: low-battery banners.
     BatteryLow15,
     BatteryLow10,
+    /// slot_modded: getting PortMaster ports ready (from keeponjammin/slot-pico).
+    PortsFetching,
+    PortsReady,
+    PortsFetchFailed,
+    PortsNeedWifi,
+    PortsConsoleOnly,
     Palette(GbColors),
     Duplicate(QuickRow),
 }
 
 impl Toast {
-    const FIXED: [Toast; 34] = [
+    const FIXED: [Toast; 39] = [
         Toast::StateSaved,
         Toast::StateLoaded,
         Toast::GameReset,
@@ -83,6 +89,11 @@ impl Toast {
         Toast::TintHigh,
         Toast::BatteryLow15,
         Toast::BatteryLow10,
+        Toast::PortsFetching,
+        Toast::PortsReady,
+        Toast::PortsFetchFailed,
+        Toast::PortsNeedWifi,
+        Toast::PortsConsoleOnly,
     ];
 
     pub fn all() -> Vec<Toast> {
@@ -124,6 +135,12 @@ impl Toast {
         match self {
             Toast::CardRepaired | Toast::CardRepairFailed => REPAIR_HOLD_MS,
             Toast::Duplicate(_) | Toast::KidUnlocked => WARNING_HOLD_MS,
+            // slot_modded: getting ports ready is said again for as long as it takes.
+            Toast::PortsFetching
+            | Toast::PortsReady
+            | Toast::PortsFetchFailed
+            | Toast::PortsNeedWifi
+            | Toast::PortsConsoleOnly => WARNING_HOLD_MS,
             Toast::TintOff | Toast::TintLow | Toast::TintMedium | Toast::TintHigh => TINT_HOLD_MS,
             _ => crate::hud::HUD_MS,
         }
@@ -183,6 +200,11 @@ impl Toast {
             Toast::TintHigh => "Wallpaper Tint: 65%",
             Toast::BatteryLow15 => "Battery Low: 15%",
             Toast::BatteryLow10 => "Battery Low: 10%",
+            Toast::PortsFetching => "Getting ports ready",
+            Toast::PortsReady => "Ports are ready",
+            Toast::PortsFetchFailed => "Could not get ports ready",
+            Toast::PortsNeedWifi => "Ports need Wi-Fi once",
+            Toast::PortsConsoleOnly => "Ports play on the console",
             Toast::Palette(p) => p.label(),
             Toast::Duplicate(_) => "",
         }

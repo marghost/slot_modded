@@ -247,6 +247,8 @@ impl GameButton {
         match platform {
             Platform::Gba | Platform::Gbav => &GameButton::ALL,
             Platform::Gb | Platform::Gbc => &GameButton::GAME_BOY,
+            // slot_modded: a port maps the pad itself, through gptokeyb.
+            Platform::Ports => &[],
             #[cfg(feature = "nds")]
             Platform::Nds => &GameButton::ALL,
         }

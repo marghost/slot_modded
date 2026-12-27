@@ -18,6 +18,7 @@ pub const DIRS: &[&str] = &[
     "Games/GBC",
     #[cfg(feature = "nds")]
     "Games/NDS",
+    "Games/PORTS", // slot_modded: PortMaster ports
     "Guides",
     "Guides/GBA",
     "Guides/GBAV",
@@ -30,6 +31,7 @@ pub const DIRS: &[&str] = &[
     "Labels/GBC",
     #[cfg(feature = "nds")]
     "Labels/NDS",
+    "Labels/PORTS", // slot_modded
     "Logs",
     "Overlays",
     "Overlays/GBA",
@@ -44,6 +46,7 @@ pub const DIRS: &[&str] = &[
     "Saves/GBC",
     #[cfg(feature = "nds")]
     "Saves/NDS",
+    "Saves/PORTS", // slot_modded
     "States",
     "States/GBA",
     "States/GBAV",
@@ -59,6 +62,8 @@ pub fn ensure(root: &Path) {
     for sub in DIRS {
         let _ = std::fs::create_dir_all(root.join(sub));
     }
+    // slot_modded: the PortMaster cart and a runtime cut off as it was replaced.
+    crate::ports::stock_shelf(root);
     move_label_cache(root);
     crate::romm::install::sweep(root);
     if let Err(e) = slot_store::move_config(root) {

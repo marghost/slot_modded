@@ -117,6 +117,10 @@ impl ApplicationHandler for Slot {
                 if self.frontend.restarting() {
                     self.frontend.restart();
                 }
+                // slot_modded: ports play on the console only: the PC says so and ejects.
+                if let Some(outside) = self.frontend.take_hand_off() {
+                    self.frontend.hand_off_by_relaunch(&outside);
+                }
                 if self.frontend.relaunching() {
                     self.frontend.relaunch();
                     events.exit();

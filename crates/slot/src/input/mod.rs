@@ -1,5 +1,6 @@
 mod bind;
-mod device;
+// slot_modded: pub(crate) for the lid watch while a port plays.
+pub(crate) mod device;
 pub mod evdev;
 #[cfg(feature = "host")]
 mod host;

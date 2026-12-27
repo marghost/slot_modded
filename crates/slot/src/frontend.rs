@@ -1,3 +1,6 @@
+// slot_modded: the hand-off to a port, kept in a file of its own.
+mod hand_off;
+
 use std::time::{Duration, Instant};
 
 use slot_gfx::{Compositor, Draw, TexId, OUT_H, OUT_W};
@@ -72,6 +75,9 @@ pub struct Frontend {
     about: AboutFace,
     update_text: UpdateText,
     fetch_sync: FetchSync,
+    // slot_modded: the lines of the page getting the ports runtime, and their textures.
+    ports_text: (Vec<String>, Vec<Option<TexId>>),
+    boot: hand_off::BootFace,
     studio_sync: StudioSync,
     print_tex: Option<crate::print_scene::PrintTextures>,
     gift_boxes: crate::unwrap_scene::GiftBoxes,
@@ -373,6 +379,33 @@ fn sync_server(
     }
 }
 
+/// slot_modded: draws the lines of the page getting the ports runtime whenever they change.
+fn sync_ports_page(
+    app: &mut App,
+    compositor: &mut Compositor,
+    (shown, texes): &mut (Vec<String>, Vec<Option<TexId>>),
+) {
+    let lines = app.ports_page_lines();
+    if lines == *shown {
+        return;
+    }
+    texes.resize(lines.len().max(texes.len()), None);
+    let mut up = Vec::new();
+    for (i, line) in lines.iter().enumerate() {
+        let face = match i {
+            0 => menu_face(line),
+            _ => menu_detail_face(line),
+        };
+        up.push((
+            upload_rgba(compositor, &mut texes[i], face.w, face.h, &face.rgba),
+            face.w,
+            face.h,
+        ));
+    }
+    app.set_ports_text(up);
+    *shown = lines;
+}
+
 fn sync_fetch_art(app: &mut App, compositor: &mut Compositor, st: &mut FetchSync) {
     use crate::fetch_art::FetchTex;
     use crate::fetch_faces::{FaceDone, FaceJob};
@@ -657,6 +690,8 @@ impl Frontend {
             about: AboutFace::default(),
             update_text: UpdateText::default(),
             fetch_sync: FetchSync::new(),
+            ports_text: Default::default(),
+            boot: Default::default(),
             studio_sync: StudioSync::new(),
             print_tex: None,
             gift_boxes: Default::default(),
@@ -1326,7 +1361,12 @@ impl Frontend {
         if self.draw_rebuild(compositor) {
             return false;
         }
-        if let Some([r, g, b]) = self.session.app().blank_panel() {
+        // slot_modded: a port's boot screen, as a game frame while the screen powers on onto it.
+        if let Some(still) = self.session.app().panel_still() {
+            let still = still.to_vec();
+            self.picture_is(Picture::Blank, compositor);
+            compositor.upload_game(&still);
+        } else if let Some([r, g, b]) = self.session.app().blank_panel() {
             self.picture_is(Picture::Blank, compositor);
             let px = (slot_gfx::SRC_W * slot_gfx::SRC_H) as usize;
             compositor.upload_game(&[b, g, r, 0xff].repeat(px));
@@ -1346,6 +1386,8 @@ impl Frontend {
         sync_about(self.session.app_mut(), compositor, &mut self.about);
         sync_update(self.session.app_mut(), compositor, &mut self.update_text);
         sync_fetch_art(self.session.app_mut(), compositor, &mut self.fetch_sync);
+        sync_ports_page(self.session.app_mut(), compositor, &mut self.ports_text); // slot_modded
+        self.sync_boot_screen(compositor); // slot_modded
         sync_studio(self.session.app_mut(), compositor, &mut self.studio_sync);
         self.step_print_stage(compositor);
         sync_server(self.session.app_mut(), compositor, self.print_tex);

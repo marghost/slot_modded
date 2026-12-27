@@ -11,6 +11,8 @@ pub mod audio;
 pub mod baseos;
 pub mod bezel;
 pub mod ble;
+// slot_modded: the loading screen a port starts on.
+pub mod boot_screen;
 pub mod boot_time;
 pub mod bootlogo;
 pub mod box_art;
@@ -53,11 +55,15 @@ pub mod link_state;
 pub mod loading_mark;
 pub mod network_faces;
 pub mod networks;
+// slot_modded: what slot hands the device to: a port.
+pub mod outside;
 pub mod overlay;
 pub mod pacer;
 pub mod panel_turn;
 pub mod persist;
+// slot_modded: PortMaster ports.
 pub mod pitch;
+pub mod ports;
 pub mod prefetch;
 pub mod print_scene;
 pub mod resample;

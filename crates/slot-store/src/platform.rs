@@ -9,18 +9,28 @@ pub enum Platform {
     Gbav,
     #[cfg(feature = "nds")]
     Nds,
+    // slot_modded: PortMaster ports, scripts slot hands the device to, run with the runtime in
+    // `BIOS/PORTS` (from keeponjammin/slot-pico).
+    Ports,
 }
 
 impl Platform {
     #[cfg(not(feature = "nds"))]
-    pub const ALL: [Platform; 4] = [Platform::Gba, Platform::Gbav, Platform::Gbc, Platform::Gb];
-    #[cfg(feature = "nds")]
     pub const ALL: [Platform; 5] = [
+        Platform::Gba,
+        Platform::Gbav,
+        Platform::Gbc,
+        Platform::Gb,
+        Platform::Ports,
+    ];
+    #[cfg(feature = "nds")]
+    pub const ALL: [Platform; 6] = [
         Platform::Nds,
         Platform::Gba,
         Platform::Gbav,
         Platform::Gbc,
         Platform::Gb,
+        Platform::Ports,
     ];
 
     pub fn name(self) -> &'static str {
@@ -31,6 +41,7 @@ impl Platform {
             Platform::Gbav => "Game Boy Advance Video",
             #[cfg(feature = "nds")]
             Platform::Nds => "Nintendo DS",
+            Platform::Ports => "Ports",
         }
     }
 
@@ -42,6 +53,7 @@ impl Platform {
             Platform::Gbav => "GBAV",
             #[cfg(feature = "nds")]
             Platform::Nds => "NDS",
+            Platform::Ports => "PORTS",
         }
     }
 
@@ -58,6 +70,7 @@ impl Platform {
             Platform::Gb | Platform::Gbc => &["gb", "gbc"],
             #[cfg(feature = "nds")]
             Platform::Nds => &["nds"],
+            Platform::Ports => &["sh"],
         }
     }
 
@@ -67,6 +80,8 @@ impl Platform {
             Platform::Gb | Platform::Gbc => (160, 144),
             #[cfg(feature = "nds")]
             Platform::Nds => (256, 192),
+            // slot_modded: a port draws the panel itself; slot never shows its picture.
+            Platform::Ports => (640, 480),
         }
     }
 

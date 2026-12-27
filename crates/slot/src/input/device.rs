@@ -249,7 +249,8 @@ impl InputSource for DeviceInput {
     }
 }
 
-fn find_hall(psy: &Path) -> Option<PathBuf> {
+// slot_modded: pub(crate) for the lid watch while a port plays.
+pub(crate) fn find_hall(psy: &Path) -> Option<PathBuf> {
     let mut supplies: Vec<PathBuf> = std::fs::read_dir(psy)
         .ok()?
         .filter_map(|e| e.ok())

@@ -60,6 +60,8 @@ fn platform_byte(platform: Platform) -> u8 {
         Platform::Gb => 1,
         Platform::Gbc => 2,
         Platform::Gba | Platform::Gbav => 3,
+        // slot_modded: ports never link.
+        Platform::Ports => 0,
         #[cfg(feature = "nds")]
         Platform::Nds => 0,
     }

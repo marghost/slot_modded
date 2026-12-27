@@ -34,6 +34,8 @@ fn root_for(platform: Platform) -> TempDir {
             std::fs::write(dir.join("Game.nds"), vec![0u8; 0x200]).unwrap();
             d
         }
+        // slot_modded: ports are never scaled by slot.
+        Platform::Ports => unreachable!("ports have no scale"),
     }
 }
 

@@ -150,6 +150,8 @@ pub enum QuickRow {
     BatteryDisplay,
     /// slot_modded: the shelf slot opens on.
     StartupScreen,
+    /// slot_modded: the PortMaster cart on the Ports shelf.
+    PortsShelf,
     /// slot_modded: the button cheat sheet, from settings and in game.
     CheatSheet,
     PlayCheatSheet,
@@ -157,7 +159,7 @@ pub enum QuickRow {
 }
 
 impl QuickRow {
-    pub const ALL: [QuickRow; 140 + cfg!(feature = "nds") as usize] = [
+    pub const ALL: [QuickRow; 141 + cfg!(feature = "nds") as usize] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::FastForwardPitch,
@@ -297,6 +299,7 @@ impl QuickRow {
         QuickRow::Overlay,
         QuickRow::BatteryDisplay,
         QuickRow::StartupScreen,
+        QuickRow::PortsShelf,
         QuickRow::CheatSheet,
         QuickRow::PlayCheatSheet,
         QuickRow::System,
@@ -312,7 +315,7 @@ impl QuickRow {
         QuickRow::System,
     ];
 
-    pub const GENERAL: [QuickRow; 9] = [
+    pub const GENERAL: [QuickRow; 10] = [
         QuickRow::Theme,
         QuickRow::Wallpaper,
         QuickRow::WallpaperTint,
@@ -320,6 +323,7 @@ impl QuickRow {
         QuickRow::Recents,
         QuickRow::ShowTitles,
         QuickRow::StartupScreen,
+        QuickRow::PortsShelf,
         QuickRow::KidMode,
         QuickRow::KidShelf,
     ];
@@ -566,6 +570,7 @@ impl QuickRow {
             | QuickRow::ShelfMode
             | QuickRow::ShowTitles
             | QuickRow::StartupScreen
+            | QuickRow::PortsShelf
             | QuickRow::KidMode
             | QuickRow::KidShelf => &QuickRow::GENERAL,
             QuickRow::Wifi
@@ -751,6 +756,7 @@ impl QuickRow {
             QuickRow::System => "System",
             QuickRow::BatteryDisplay => "Battery Display",
             QuickRow::StartupScreen => "Startup Screen",
+            QuickRow::PortsShelf => "PortMaster Cart",
             QuickRow::LidOff => "Lid Power Off",
             QuickRow::KidMode => "Kid Mode",
             QuickRow::KidShelf => "Kid Shelf",

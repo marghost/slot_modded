@@ -27,10 +27,13 @@ pub(super) fn ok() -> Reply {
 }
 
 fn served() -> impl Iterator<Item = Platform> {
+    // slot_modded: a port is a folder of files beside its script, not one file to upload.
     #[cfg(feature = "nds")]
-    return Platform::ALL.into_iter().filter(|p| *p != Platform::Nds);
+    return Platform::ALL
+        .into_iter()
+        .filter(|p| *p != Platform::Nds && *p != Platform::Ports);
     #[cfg(not(feature = "nds"))]
-    Platform::ALL.into_iter()
+    Platform::ALL.into_iter().filter(|p| *p != Platform::Ports)
 }
 
 fn platform_for(tag: &str) -> Option<Platform> {
@@ -522,7 +525,8 @@ fn needs_sweep(root: &Path, platform: Platform) -> bool {
 
 pub fn sweep_names(root: &Path) {
     for platform in Platform::ALL {
-        if !needs_sweep(root, platform) {
+        // slot_modded: PortMaster's port.json names a port's script: never rename it.
+        if platform == Platform::Ports || !needs_sweep(root, platform) {
             continue;
         }
         let index = Index::new(root, platform);
