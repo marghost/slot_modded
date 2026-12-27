@@ -26,6 +26,27 @@ work as before, but this fork is not tested on them.
 
 [User guide](https://slot-cfw.fyi) · [Changelog](CHANGELOG.md) · [Wiki](https://github.com/marghost/slot_modded/wiki)
 
+# 🚢 New: PortMaster ports
+
+Play PC and indie games ported by [PortMaster](https://portmaster.games) straight from slot's shelf, like carts.
+Hundreds of them are free and ready to run; the others need files from a copy of the game you own. Ports install over
+Wi-Fi from the handheld itself: no PC needed.
+
+<p align="center">
+<img src=".github/resources/screenshots/fork-ports-shelf.png" width="45%" alt="The Ports shelf: the PortMaster cart, a GBA-shaped cart whose label is PortMaster's ship logo">
+<img src=".github/resources/screenshots/fork-ports-loading.png" width="45%" alt="A port's loading screen: its picture on a card in the middle, its title under it and three dots, over a blurred copy of the picture">
+</p>
+
+| Step | What to do |
+|---|---|
+| 1. Get ports | Turn on Wi-Fi, go to the **Ports** shelf (L1/R1) and press **A** on the **PortMaster** cart. The very first time, slot downloads the ports runtime once (~37 MB) |
+| 2. Install | In PortMaster, pick a port and install it, then quit PortMaster: the port is on the shelf, with its cover as the label |
+| 3. Play | Press **A** on a port: it goes in like a game. slot's volume, brightness and blue light shortcuts, the lid and POWER keep working |
+| 4. Quit | **Hold MENU**: the port closes and its cart ejects onto the shelf |
+
+Good to know: 64-bit ports only (32-bit ones go back to the shelf). Tested on the RG35XXSP. Hide the PortMaster cart with MENU → Shelf → **PortMaster Cart**; Kid Mode
+hides it too. Ports run on slot thanks to [slot-pico](https://github.com/keeponjammin/slot-pico) by keeponjammin.
+
 # Documentation - [The Wiki](https://github.com/marghost/slot_modded/wiki)
 
 Everything technical lives in the wiki, one page per topic all the documentation you need:
