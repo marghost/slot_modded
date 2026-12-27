@@ -53,6 +53,7 @@ Everything technical lives in the wiki, one page per topic all the documentation
 
 | Page | What it contains |
 |---|---|
+| [Ports](https://github.com/marghost/slot_modded/wiki/Ports) | PortMaster ports: getting, playing and quitting them, what runs, the runtime |
 | [Settings and Controls](https://github.com/marghost/slot_modded/wiki/Settings-and-Controls) | Every button and settings row the fork adds, with values and defaults |
 | [SD Card Files](https://github.com/marghost/slot_modded/wiki/SD-Card-Files) | Files you can add to the card (favorites, recents, boot logo, sticker, bezels) and the `slot.state` keys |
 | [RG35XXSP](https://github.com/marghost/slot_modded/wiki/RG35XXSP) | How the 640×480 screen is laid out, with pixel positions, and what is tuned for it |
