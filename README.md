@@ -18,7 +18,8 @@ An **unofficial fork** of [slot](https://github.com/slot-cfw/slot) by Brandon Ko
 Some features are adapted from other slot forks and pull requests: [slot.advance](https://github.com/suprsomething/slot.advance)
 by suprsomething (battery warnings, standby, favorite heart), [snowslots](https://github.com/chiyuki0325/snowslots) by
 chiyuki0325 (fast-forward pitch), [jgraving/slot](https://github.com/jgraving/slot) by jgraving (link play from the Favorites and Recents shelves),
-and [stevolarn/slot](https://github.com/stevolarn/slot) (faster scrolling). Thank you!
+[stevolarn/slot](https://github.com/stevolarn/slot) (faster scrolling), and [slot-pico](https://github.com/keeponjammin/slot-pico)
+by keeponjammin (PortMaster ports, and the ports runtime they run on). Ports come from [PortMaster](https://portmaster.games) (MIT). Thank you!
 
 **Tested on the Anbernic RG35XXSP**: every feature is checked on the device. The other handhelds slot supports should
 work as before, but this fork is not tested on them.
@@ -53,6 +54,7 @@ Everything technical lives in the wiki, one page per topic all the documentation
 | **Keep FF Pitch** | Settings: MENU → Gameplay → **Keep FF Pitch** (also in game: MENU → Settings → Gameplay), with Fast Forward Sound on. Fast-forward keeps the music at its normal pitch |
 | **BaseOS updates only** | MENU → System → **Check for Updates** updates BaseOS, never slot: the built-in slot update would replace this fork with the original slot. Update slot from this page instead |
 | **`_modded` boot logo** | Gamebit → Customization → Boot Logo shows it as the default; **Use slot_modded logo** brings it back |
+| **PortMaster ports** | A **Ports** shelf: press A on the **PortMaster** cart to install ports over Wi-Fi, then play them like carts. Hold MENU to quit a port. The first port downloads the ports runtime once (~37 MB, Wi-Fi). 64-bit ports only. Hide the PortMaster cart: MENU → Shelf → **PortMaster Cart** |
 
 # Try this fork on your device
 

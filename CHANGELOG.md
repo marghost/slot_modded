@@ -3,6 +3,29 @@
 Fork versions read `v<slot version>-mod.<feature>.<update>`: the first mod number goes up with new fork features, the
 second with upstream merges, fixes and small changes.
 
+## [1.16.2-mod.3.0](https://github.com/marghost/slot_modded/releases/tag/v1.16.2-mod.3.0) (marghost fork)
+
+Written by Claude Opus (AI), see the [Fork AI Disclosure](README.md#fork-ai-disclosure). Adapted from
+[slot-pico](https://github.com/keeponjammin/slot-pico) by keeponjammin, without its PICO-8 parts:
+
+- **PortMaster ports**: a new **Ports** shelf for the scripts in `Games/PORTS`. A port is a GBA-shaped cart whose label
+  is cut from its PortMaster cover, or its screenshot when it has none. It goes in like a game, the screen powers on onto
+  a loading screen with its picture and title, and slot hands the screen and sound to the port. **Hold MENU** to quit
+  it: its last frame powers off into the cart, which ejects onto the shelf. slot's volume, brightness and blue light
+  shortcuts, the lid and POWER keep working in a port.
+- The **PortMaster** cart (shown on cards with 2 or more games) finds and installs ports over Wi-Fi; the ports it
+  installs come onto the shelf with their labels. MENU → Shelf → **PortMaster Cart** hides it (On by default). Kid Mode
+  hides it too.
+- The first port played downloads the **ports runtime** once (~37 MB, Wi-Fi needed), on a progress page: **B** hides it
+  while the download carries on. It is slot-pico's
+  [v1.16.0.14 runtime](https://github.com/keeponjammin/slot-pico/releases/tag/v1.16.0.14) (SDL2, Python, PortMaster
+  and their libraries; their licences and sources are on that release), checked against a built-in SHA-256, and goes
+  in `BIOS/PORTS`.
+- **Limits**: only 64-bit (aarch64) ports run; 32-bit (armhf) ones go back to the shelf. Godot ports ran in our tests;
+  other runtimes PortMaster downloads (Mono, Java) are not tested yet. Tested on the RG35XXSP only. PortMaster's own
+  list of supported handhelds does not include slot.
+- If slot stops during a port (crash, power cut), the next boot ejects its cart and stops what was left running.
+
 ## [1.16.2-mod.2.0](https://github.com/marghost/slot_modded/releases/tag/v1.16.2-mod.2.0) (marghost fork)
 
 Written by Claude Opus (AI), see the [Fork AI Disclosure](README.md#fork-ai-disclosure):
