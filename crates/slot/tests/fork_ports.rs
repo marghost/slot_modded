@@ -1,6 +1,6 @@
 //! slot_modded: PortMaster ports on a shelf of their own, from
 //! keeponjammin/slot-pico: GBA-shaped carts wearing their PortMaster cover,
-//! the PortMaster cart beside them, and the runtime pinned to slot-pico's.
+//! the PortMaster cart beside them, and slot-pico's runtime pinned on slot_modded's release.
 
 mod common;
 
@@ -159,10 +159,15 @@ fn a_port_label_is_cut_from_its_cover_at_a_gba_label_shape() {
 }
 
 #[test]
-fn the_runtime_is_slot_picos_pinned_release() {
+fn the_runtime_comes_from_slot_moddeds_own_pinned_release() {
     assert_eq!(
         slot::ports::runtime_url(),
-        "https://github.com/keeponjammin/slot-pico/releases/download/v1.16.0.14/ports-runtime.zip"
+        "https://github.com/marghost/slot_modded/releases/download/ports-runtime-5/ports-runtime.zip"
+    );
+    assert_eq!(
+        slot::ports::RUNTIME_SHA256,
+        "181ad008e576266bee0712cbcd82b75648676e057997f19c16486bcdb56ff11c",
+        "the hosted zip is a byte-for-byte copy of slot-pico's v1.16.0.14 runtime"
     );
     assert!(slot::ports::parse_checksum(slot::ports::RUNTIME_SHA256).is_some());
 }

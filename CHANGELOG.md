@@ -3,6 +3,16 @@
 Fork versions read `v<slot version>-mod.<feature>.<update>`: the first mod number goes up with new fork features, the
 second with upstream merges, fixes and small changes.
 
+## [1.16.2-mod.3.1](https://github.com/marghost/slot_modded/releases/tag/v1.16.2-mod.3.1) (marghost fork)
+
+Written by Claude Opus (AI), see the [Fork AI Disclosure](README.md#fork-ai-disclosure):
+
+- The ports runtime now downloads from slot_modded's own
+  [ports-runtime-5 release](https://github.com/marghost/slot_modded/releases/tag/ports-runtime-5), with its full
+  sources, instead of slot-pico's. It is the same file, byte for byte (same SHA-256), so a card that already has
+  `BIOS/PORTS` downloads nothing; slot_modded no longer needs slot-pico's release to stay up.
+- To update, replace `System/slot`.
+
 ## [1.16.2-mod.3.0](https://github.com/marghost/slot_modded/releases/tag/v1.16.2-mod.3.0) (marghost fork)
 
 Written by Claude Opus (AI), see the [Fork AI Disclosure](README.md#fork-ai-disclosure). Adapted from

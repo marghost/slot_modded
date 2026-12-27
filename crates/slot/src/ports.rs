@@ -5,8 +5,8 @@
 //! A port's script lies in `Games/PORTS`, beside the folder it runs from,
 //! and the runtime ports need on BaseOS (bash, a 64-bit SDL2, PortMaster's
 //! own files and slot's `control.txt` for them) in `BIOS/PORTS`. The
-//! runtime is slot-pico's, built by its `cores/ports-runtime` and pinned
-//! here by its SHA-256.
+//! runtime is slot-pico's, built by its `cores/ports-runtime`, hosted on
+//! slot_modded's own `ports-runtime-5` release and pinned here by its SHA-256.
 //!
 //! slot's own shortcuts keep working while a port plays: a port draws the
 //! whole screen and plays its own sound, so slot sets the volume on the
@@ -634,13 +634,14 @@ pub fn enhance_bright(dim: u8) -> u8 {
     (f32::from(ENHANCE_BRIGHT_NORMAL) * slot_gfx::dim_gain(dim)).round() as u8
 }
 
-/// The runtime's zip, as slot-pico's releases carry it.
+/// The runtime's zip, as the release carries it.
 pub const RUNTIME_ZIP: &str = "ports-runtime.zip";
-/// slot_modded: slot_modded does not build the runtime: it gets slot-pico's,
-/// from the one release below, and refuses any zip but the one whose SHA-256
-/// is `RUNTIME_SHA256`. slot-pico's release also hosts the runtime's sources.
-const RELEASES: &str = "https://github.com/keeponjammin/slot-pico/releases";
-pub const RUNTIME_TAG: &str = "v1.16.0.14";
+/// slot_modded: slot_modded does not build the runtime: it gets a copy of
+/// slot-pico's v1.16.0.14 runtime from slot_modded's own release below, which
+/// also hosts its sources, and refuses any zip but the one whose SHA-256 is
+/// `RUNTIME_SHA256`.
+const RELEASES: &str = "https://github.com/marghost/slot_modded/releases";
+pub const RUNTIME_TAG: &str = "ports-runtime-5";
 pub const RUNTIME_SHA256: &str = "181ad008e576266bee0712cbcd82b75648676e057997f19c16486bcdb56ff11c";
 /// Gets the runtime from releases somewhere else, with the same layout and a
 /// `.sha256` beside the zip: for a mirror, or a server of a test's own.
