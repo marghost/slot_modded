@@ -235,3 +235,202 @@ fn a_port_asleep_as_long_as_lid_off_says_is_quit_to_power_off() {
     assert!(!slept_long_enough(min(3) - Duration::from_secs(1), None));
     assert!(slept_long_enough(min(3), None));
 }
+
+/// Says in a port's `port.json` which cart it is drawn as, as gen1recomp
+/// does for each game it imports.
+fn set_slot_cart(root: &Path, folder: &str, look: Option<&str>) {
+    set_attr(root, folder, "slot_cart", look);
+}
+
+fn set_attr(root: &Path, folder: &str, key: &str, value: Option<&str>) {
+    let path = root.join("Games/PORTS").join(folder).join("port.json");
+    let mut json: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    match value {
+        Some(value) => json["attr"][key] = value.into(),
+        None => {
+            json["attr"].as_object_mut().unwrap().remove(key);
+        }
+    }
+    std::fs::write(&path, json.to_string()).unwrap();
+}
+
+fn port<'a>(a: &'a slot::app::App, stem: &str) -> &'a slot_store::Cart {
+    a.carts().find(|c| c.stem == stem).unwrap()
+}
+
+#[test]
+fn a_port_is_drawn_as_the_cart_its_port_json_names() {
+    let d = card();
+    install_port(d.path(), "Look Red", "lookred", true);
+    install_port(d.path(), "Look Crystal", "lookcrystal", true);
+    install_port(d.path(), "Look FireRed", "lookfirered", true);
+    install_port(d.path(), "Look Plain", "lookplain", true);
+    install_port(d.path(), "Look Odd", "lookodd", true);
+    set_slot_cart(d.path(), "lookred", Some("gb"));
+    set_slot_cart(d.path(), "lookcrystal", Some("GBC"));
+    set_slot_cart(d.path(), "lookfirered", Some("gba"));
+    set_slot_cart(d.path(), "lookodd", Some("n64"));
+    let a = boot(d.path());
+    let looks = [
+        ("Look Red", Platform::Gb, Some(slot_ui::GbShell::Notched)),
+        (
+            "Look Crystal",
+            Platform::Gbc,
+            Some(slot_ui::GbShell::Rounded),
+        ),
+        ("Look FireRed", Platform::Gba, None),
+        ("Look Plain", Platform::Gba, None),
+        ("Look Odd", Platform::Gba, None),
+    ];
+    for (stem, look, outline) in looks {
+        let cart = port(&a, stem);
+        assert_eq!(cart.platform, Platform::Ports, "{stem}");
+        assert_eq!(cart.look(), look, "{stem}");
+        assert_eq!(slot_ui::gb_shell_of(cart), outline, "{stem}");
+        assert_eq!(slot_ui::shelf_shape(cart).0, outline, "{stem}");
+        assert_eq!(
+            slot_ui::cart_box(cart.look()),
+            slot_ui::cart_box(look),
+            "{stem}"
+        );
+    }
+    let gb = slot_ui::label_size(port(&a, "Look Red"));
+    assert_eq!(gb, (slot_ui::GB_LABEL_W, slot_ui::GB_LABEL_H));
+    let gba = slot_ui::label_size(port(&a, "Look Plain"));
+    assert_eq!(gba, (slot_ui::LABEL_W, slot_ui::LABEL_H));
+}
+
+#[test]
+fn a_game_boy_port_gets_its_label_cut_at_a_game_boy_label_shape() {
+    let d = card();
+    install_port(d.path(), "Shape Red", "shapered", true);
+    install_port(d.path(), "Shape Plain", "shapeplain", true);
+    set_slot_cart(d.path(), "shapered", Some("gb"));
+    let size = |stem: &str| {
+        let png = std::fs::read(d.path().join(format!("Labels/PORTS/{stem}.png"))).unwrap();
+        let (_, w, h) = slot_ui::decode_png_bytes(&png).unwrap();
+        (w, h)
+    };
+    assert_eq!(slot::ports::write_labels(d.path()).len(), 2);
+    let gb = (slot::ports::GB_LABEL_W, slot::ports::GB_LABEL_H);
+    assert_eq!(size("Shape Red"), gb);
+    assert_eq!(
+        size("Shape Plain"),
+        (slot::ports::LABEL_W, slot::ports::LABEL_H)
+    );
+    assert_eq!(
+        slot::ports::label_png(&d.path().join("Games/PORTS/Shape Red.sh"))
+            .and_then(|png| slot_ui::decode_png_bytes(&png))
+            .map(|(_, w, h)| (w, h)),
+        Some(gb)
+    );
+    assert!(slot::ports::write_labels(d.path()).is_empty());
+
+    // The port.json changing its cart cuts the label slot cut again...
+    set_slot_cart(d.path(), "shapered", None);
+    let again = slot::ports::write_labels(d.path());
+    assert_eq!(again.len(), 1);
+    assert_eq!(again[0].0, "Shape Red");
+    assert_eq!(
+        size("Shape Red"),
+        (slot::ports::LABEL_W, slot::ports::LABEL_H)
+    );
+
+    // ...but never one put there by hand.
+    picture(
+        &d.path().join("Labels/PORTS/Shape Red.png"),
+        400,
+        300,
+        [9, 9, 9],
+    );
+    set_slot_cart(d.path(), "shapered", Some("gb"));
+    assert!(slot::ports::write_labels(d.path()).is_empty());
+    assert_eq!(size("Shape Red"), (400, 300));
+}
+
+#[test]
+fn a_port_json_losing_its_slot_cart_makes_the_port_a_gba_cart_again() {
+    let d = card();
+    install_port(d.path(), "Again Red", "againred", true);
+    set_slot_cart(d.path(), "againred", Some("gb"));
+    assert_eq!(port(&boot(d.path()), "Again Red").look(), Platform::Gb);
+    set_slot_cart(d.path(), "againred", None);
+    assert_eq!(port(&boot(d.path()), "Again Red").look(), Platform::Gba);
+}
+
+#[test]
+fn a_port_wears_the_plastic_its_port_json_names() {
+    use slot_ui::Finish;
+    let d = card();
+    install_port(d.path(), "Plastic Red", "plasticred", true);
+    install_port(d.path(), "Plastic Crystal", "plasticcrystal", true);
+    install_port(d.path(), "Plastic Ruby", "plasticruby", true);
+    install_port(d.path(), "Plastic Odd", "plasticodd", true);
+    install_port(d.path(), "Plastic Mine", "plasticmine", true);
+    set_slot_cart(d.path(), "plasticred", Some("gb"));
+    set_attr(d.path(), "plasticred", "slot_shell", Some("c72129 solid"));
+    set_slot_cart(d.path(), "plasticcrystal", Some("gbc"));
+    set_attr(
+        d.path(),
+        "plasticcrystal",
+        "slot_shell",
+        Some("85C4E6 Glitter"),
+    );
+    set_attr(d.path(), "plasticruby", "slot_shell", Some("b3293 clear"));
+    set_attr(d.path(), "plasticodd", "slot_shell", Some("b32930 shiny"));
+    set_attr(d.path(), "plasticmine", "slot_shell", Some("b32930 clear"));
+    std::fs::write(
+        d.path().join(slot_store::LABELS_SHELL_FILE),
+        "Plastic Mine = auto 112233 solid\n",
+    )
+    .unwrap();
+    let a = boot(d.path());
+    let plain = slot_ui::shell_for(port(&a, "Plastic Odd"));
+    let shells = [
+        ("Plastic Red", [0xc7, 0x21, 0x29], Finish::Solid),
+        ("Plastic Crystal", [0x85, 0xc4, 0xe6], Finish::Glitter),
+        // Not six hex digits, or no finish slot knows: the plain plastic.
+        ("Plastic Ruby", plain.colour, plain.finish),
+        // The player's own cart_shell.txt wins over the port.json.
+        ("Plastic Mine", [0x11, 0x22, 0x33], Finish::Solid),
+    ];
+    for (stem, colour, finish) in shells {
+        let shell = slot_ui::shell_for(port(&a, stem));
+        assert_eq!((shell.colour, shell.finish), (colour, finish), "{stem}");
+    }
+    let clear = slot_ui::shelf_shape(port(&a, "Plastic Crystal")).1;
+    assert!(clear, "a glitter shell shows the cart's inside");
+}
+
+#[test]
+fn a_hearted_port_keeps_its_cart_and_plastic_on_the_favorites_shelf() {
+    let d = card();
+    install_port(d.path(), "Fav Red", "favred", true);
+    set_slot_cart(d.path(), "favred", Some("gb"));
+    set_attr(d.path(), "favred", "slot_shell", Some("c72129 solid"));
+    let mut state = read_slot_state(d.path());
+    state.clock_set = true;
+    state.favorites = vec![slot_store::Recent {
+        platform: Platform::Ports,
+        stem: "Fav Red".into(),
+    }];
+    write_slot_state(d.path(), &state).unwrap();
+    let mut a = slot::app::App::boot(d.path());
+    for _ in 0..12 {
+        if a.shelf_platform_name() == Some("Favorites") {
+            break;
+        }
+        common::through(&mut a, slot_input::Btn::R1);
+    }
+    assert_eq!(a.shelf_platform_name(), Some("Favorites"));
+    let cart = a.selected_cart().unwrap();
+    assert_eq!(cart.stem, "Fav Red");
+    assert_eq!(cart.look(), Platform::Gb);
+    assert_eq!(
+        slot_ui::shelf_shape(cart).0,
+        Some(slot_ui::GbShell::Notched)
+    );
+    assert_eq!(slot_ui::shell_for(cart).colour, [0xc7, 0x21, 0x29]);
+    assert!(a.is_favorite(Platform::Ports, "Fav Red"));
+}

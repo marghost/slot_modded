@@ -252,7 +252,8 @@ pub fn unwrap_draws(
     canvas: Canvas,
     out: &mut Vec<Draw>,
 ) {
-    let (platform, _) = gift;
+    // slot_modded: a port's gift is the box of the cart it is drawn as
+    let platform = slot_store::port_look::drawn_as(gift.0, gift.1);
     let k = box_scale(platform);
     let mid = canvas.w / 2.0;
     let foot = foot_y(canvas, cart_box(platform).1 as f32);
@@ -406,6 +407,8 @@ impl Sheet {
 }
 
 pub fn box_face(art: &UnwrapArt, platform: Platform, _stem: &str) -> Vec<u8> {
+    // slot_modded: a port's gift is the box of the cart it is drawn as
+    let platform = slot_store::port_look::drawn_as(platform, _stem);
     let (w, h) = box_size(platform);
     let k = box_scale(platform);
     let mut sheet = Sheet {
@@ -489,7 +492,8 @@ impl GiftBoxes {
         match built {
             Built::Art(art) => app.set_unwrap_tex(UnwrapTextures::upload(c, &art)),
             Built::Face(key, rgba) => {
-                let (w, h) = box_size(key.0);
+                // slot_modded: a port's gift is the box of the cart it is drawn as
+                let (w, h) = box_size(slot_store::port_look::drawn_as(key.0, &key.1));
                 let tex = match self.free.pop() {
                     Some(tex) => {
                         c.update_texture(tex, w, h, &rgba);

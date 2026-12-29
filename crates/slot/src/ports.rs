@@ -13,6 +13,7 @@
 //! codec's line out, and blue light and dim on the display engine, which
 //! tints whatever is on the panel.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
@@ -196,7 +197,40 @@ pub fn playable(
     if kid_mode || !shown || others < 2 {
         carts.retain(|c| !portmaster(c));
     }
+    slot_store::port_look::set(looks(&carts));
     carts
+}
+
+/// What each port in `carts` says of its cart in its `port.json`, by its stem.
+fn looks(carts: &[slot_store::Cart]) -> HashMap<String, slot_store::port_look::PortLook> {
+    let mut infos: HashMap<PathBuf, Vec<PortInfo>> = HashMap::new();
+    let mut looks = HashMap::new();
+    for cart in carts
+        .iter()
+        .filter(|c| c.platform == slot_store::Platform::Ports)
+    {
+        let Some(games) = cart.rom.parent() else {
+            continue;
+        };
+        let infos = infos
+            .entry(games.to_path_buf())
+            .or_insert_with(|| port_infos(games));
+        let json = info_for(infos, &cart.rom).map(|(_, json)| json);
+        let look = slot_store::port_look::PortLook {
+            cart: json.and_then(look_in),
+            shell: json.and_then(|j| {
+                slot_store::port_look::parse_shell(j["attr"]["slot_shell"].as_str()?)
+            }),
+        };
+        looks.insert(cart.stem.clone(), look);
+    }
+    looks
+}
+
+/// The cart a `port.json` asks its port to be drawn as: `attr.slot_cart`,
+/// "gb", "gbc" or "gba".
+fn look_in(json: &serde_json::Value) -> Option<slot_store::Platform> {
+    slot_store::port_look::parse(json["attr"]["slot_cart"].as_str()?)
 }
 
 fn labels_dir(root: &Path) -> PathBuf {
@@ -301,31 +335,72 @@ fn art_in(dir: &Path, json: &serde_json::Value) -> Option<PathBuf> {
 }
 
 /// The size a port's label is written at: twice a GBA cart's label, which a
-/// port's cart is shaped as.
+/// port's cart is shaped as unless its `port.json` says otherwise.
 pub const LABEL_W: u32 = slot_ui::LABEL_W * 2;
 pub const LABEL_H: u32 = slot_ui::LABEL_H * 2;
+
+/// The size a port's label is written at for a Game Boy or Game Boy Color
+/// cart: twice its label.
+pub const GB_LABEL_W: u32 = slot_ui::GB_LABEL_W * 2;
+pub const GB_LABEL_H: u32 = slot_ui::GB_LABEL_H * 2;
+
+/// The size a port drawn as a `look` cart has its label written at.
+pub fn label_size(look: Option<slot_store::Platform>) -> (u32, u32) {
+    match look {
+        Some(slot_store::Platform::Gb | slot_store::Platform::Gbc) => (GB_LABEL_W, GB_LABEL_H),
+        _ => (LABEL_W, LABEL_H),
+    }
+}
 
 /// The picture at `path` (PNG, JPEG or WebP) as a port's label: cropped
 /// to the label's shape, as a PNG.
 pub fn label_of(path: &Path) -> Option<Vec<u8>> {
+    label_sized(path, (LABEL_W, LABEL_H))
+}
+
+/// The picture at `path` as a port's label `w` by `h`, as a PNG.
+fn label_sized(path: &Path, (w, h): (u32, u32)) -> Option<Vec<u8>> {
     let bytes = std::fs::read(path).ok()?;
     let png = crate::art::make::as_png(&bytes)?;
-    let rgba = slot_ui::cover_bytes(&png, LABEL_W, LABEL_H)?;
+    let rgba = slot_ui::cover_bytes(&png, w, h)?;
     let rgb: Vec<u8> = rgba
         .chunks_exact(4)
         .flat_map(|p| [p[0], p[1], p[2]])
         .collect();
-    crate::art::make::encoded(LABEL_W, LABEL_H, png::ColorType::Rgb, &rgb)
+    crate::art::make::encoded(w, h, png::ColorType::Rgb, &rgb)
+}
+
+/// Whether the label at `path` is one `write_labels` cut for another cart
+/// than `want`: so the port's `slot_cart` changed, and it is cut again. A
+/// label of any other size was put there by hand, and stays.
+fn cut_for_another(path: &Path, want: (u32, u32)) -> bool {
+    let Some(size) = png_size(path) else {
+        return false;
+    };
+    size != want && [(LABEL_W, LABEL_H), (GB_LABEL_W, GB_LABEL_H)].contains(&size)
+}
+
+/// The width and height a PNG's header gives.
+fn png_size(path: &Path) -> Option<(u32, u32)> {
+    use std::io::Read as _;
+    let mut head = [0u8; 24];
+    std::fs::File::open(path).ok()?.read_exact(&mut head).ok()?;
+    if &head[..8] != b"\x89PNG\r\n\x1a\n" || &head[12..16] != b"IHDR" {
+        return None;
+    }
+    let be = |at: usize| u32::from_be_bytes([head[at], head[at + 1], head[at + 2], head[at + 3]]);
+    Some((be(16), be(20)))
 }
 
 /// The label the port `script` comes with, as `write_labels` puts it on
 /// the shelf: its art on a cart's label, or for the PortMaster cart its
 /// own.
 pub fn label_png(script: &Path) -> Option<Vec<u8>> {
-    match is_portmaster(script) {
-        true => Some(PORTMASTER_LABEL.to_vec()),
-        false => label_of(&art(script)?),
+    if is_portmaster(script) {
+        return Some(PORTMASTER_LABEL.to_vec());
     }
+    let (dir, json) = port_info(script)?;
+    label_sized(&art_in(&dir, &json)?, label_size(look_in(&json)))
 }
 
 /// Writes a label for every port in `Games/PORTS` that has none in
@@ -352,14 +427,17 @@ pub fn write_labels(root: &Path) -> Vec<(String, PathBuf)> {
             continue;
         };
         let name = format!("{stem}.png");
-        if have.contains_key(&name.to_lowercase()) {
-            continue;
-        }
         let infos = infos.get_or_insert_with(|| port_infos(&games));
         let Some((dir, json)) = info_for(infos, &script) else {
             continue;
         };
-        let Some(png) = art_in(dir, json).and_then(|art| label_of(&art)) else {
+        let size = label_size(look_in(json));
+        if let Some(had) = have.get(&name.to_lowercase()) {
+            if !cut_for_another(&labels.join(had), size) {
+                continue;
+            }
+        }
+        let Some(png) = art_in(dir, json).and_then(|art| label_sized(&art, size)) else {
             continue;
         };
         let out = labels.join(name);

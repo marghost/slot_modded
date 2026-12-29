@@ -21,6 +21,8 @@ pub mod ini;
 mod nds_header;
 pub mod overlay;
 mod platform;
+// slot_modded: the cart a port is drawn as (port.json `slot_cart`).
+pub mod port_look;
 mod ring;
 mod scan;
 mod shots;

@@ -506,7 +506,7 @@ impl Shelf {
     }
 
     fn slot_width(&self, slot: i32) -> (f32, bool) {
-        match self.cart_at_offset(slot).map(|i| self.carts[i].platform) {
+        match self.cart_at_offset(slot).map(|i| self.carts[i].look()) {
             Some(Platform::Gba | Platform::Gbav) | None => (CART_W as f32, true),
             Some(p) => (cart_box(p).0 as f32, false),
         }
@@ -723,7 +723,7 @@ impl Shelf {
             let t = offset.abs().min(1.0);
             let scale = shrink(offset) * grow;
             let mut alpha = (1.0 + (SIDE_ALPHA - 1.0) * t) * (1.0 - recede);
-            let (cw, ch) = cart_box(cart.platform);
+            let (cw, ch) = cart_box(cart.look());
             let (w, h) = (cw as f32 * scale, ch as f32 * scale);
             let away = offset.signum() * (1.0 + offset.abs());
             let u = self.scroll - self.placed();
@@ -744,7 +744,7 @@ impl Shelf {
             let deg = turn(i);
             let centre = [x + w / 2.0, y + h / 2.0];
             if let Some(tex) = self.wrapped(i) {
-                let (bw, bh) = box_size(cart.platform);
+                let (bw, bh) = box_size(cart.look());
                 let (bw, bh) = (bw as f32 * scale, bh as f32 * scale);
                 out.push(Draw::Tex {
                     x: x + (w - bw) / 2.0,

@@ -84,8 +84,8 @@ pub fn shell_for(cart: &Cart) -> Shell {
         Platform::Gba | Platform::Gbav => gba_shell_for(&gba_code(cart)),
         #[cfg(feature = "nds")]
         Platform::Nds => gba_shell_for(""),
-        // slot_modded: a port is a GBA-shaped cart with no header to colour it by.
-        Platform::Ports => gba_shell_for(""),
+        // slot_modded: a port has no header to colour it by.
+        Platform::Ports => port_shell(cart),
         Platform::Gb | Platform::Gbc => gb_shell_for(&cart.rom),
     }
 }
@@ -101,10 +101,23 @@ pub fn indexed_shell(cart: &Cart) -> Option<Shell> {
         },
         #[cfg(feature = "nds")]
         Platform::Nds => None,
-        // slot_modded: a port is a GBA-shaped cart with no header to colour it by.
-        Platform::Ports => Some(gba_shell_for("")),
+        // slot_modded: a port has no header to colour it by.
+        Platform::Ports => Some(port_shell(cart)),
         Platform::Gb | Platform::Gbc => slot_store::header_index::peek_gb_header(&cart.rom)
             .map(|h| gb_shell_from(h.as_ref(), &cart.rom)),
+    }
+}
+
+// slot_modded: the plastic a port's port.json asks for, else the plain
+// shell of the cart it is drawn as.
+fn port_shell(cart: &Cart) -> Shell {
+    if let Some(choice) = slot_store::port_look::shell_of(&cart.stem) {
+        return shell_of_choice(choice);
+    }
+    match cart.look() {
+        Platform::Gb => DMG_SHELL,
+        Platform::Gbc => GB_CLEAR_SHELL,
+        _ => gba_shell_for(""),
     }
 }
 
@@ -116,13 +129,16 @@ fn gba_code(cart: &Cart) -> String {
 }
 
 fn chosen_shell(cart: &Cart) -> Option<Shell> {
-    let choice = cart.shell?;
+    cart.shell.map(shell_of_choice)
+}
+
+fn shell_of_choice(choice: slot_store::ShellChoice) -> Shell {
     let finish = match choice.finish {
         ShellFinish::Solid => Finish::Solid,
         ShellFinish::Clear => Finish::Translucent,
         ShellFinish::Glitter => Finish::Glitter,
     };
-    Some(shell(choice.colour, finish))
+    shell(choice.colour, finish)
 }
 
 pub fn gba_shell_for(code: &str) -> Shell {

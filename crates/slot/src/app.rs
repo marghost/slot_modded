@@ -8489,7 +8489,7 @@ impl App {
         };
         if let (Some([dy, sx, sy]), Some(stem)) = (placed, self.flying_stem()) {
             if let Some((cart, face)) = self.shelf().find(stem) {
-                let [x, y, w, h] = slot_ui::seated_rect(canvas, cart.platform);
+                let [x, y, w, h] = slot_ui::seated_rect(canvas, cart.look());
                 let (w2, h2) = (w * sx, h * sy);
                 let foot = y + h + dy;
                 self.draw_moving_cart(stem, face, [x + (w - w2) / 2.0, foot - h2, w2, h2], out);
@@ -8524,7 +8524,7 @@ impl App {
         if let Some([lift, sx, sy]) = placed {
             if let Some((cart, face)) = self.shelf().find(stem) {
                 let (rest, scale) = self.shelf().selected_at(canvas);
-                let (cw, ch) = slot_ui::cart_box(cart.platform);
+                let (cw, ch) = slot_ui::cart_box(cart.look());
                 let (w, h) = (cw as f32 * scale, ch as f32 * scale);
                 let foot = slot_ui::foot_y(canvas, ch as f32);
                 let (w2, h2) = (w * sx, h * sy);
@@ -9430,7 +9430,7 @@ impl App {
                 let Some(cart) = shelf.carts.get(shelf.index) else {
                     return;
                 };
-                let (cw, ch) = slot_ui::cart_box(cart.platform);
+                let (cw, ch) = slot_ui::cart_box(cart.look());
                 let s = 1.0 + (LAST_SCALE - 1.0) * e;
                 let (w, h) = (cw as f32 * s, ch as f32 * s);
                 let foot = slot_ui::foot_y(self.canvas(), ch as f32);
@@ -9615,7 +9615,7 @@ impl App {
             out,
         );
         let (x, scale) = shelf.selected_at(canvas);
-        let (cw, ch) = slot_ui::cart_box(cart.platform);
+        let (cw, ch) = slot_ui::cart_box(cart.look());
         let (w, h) = (cw as f32 * scale, ch as f32 * scale);
         let rect = [x, slot_ui::foot_y(self.canvas(), ch as f32) - h, w, h];
         let start = out.len();
@@ -9848,13 +9848,13 @@ impl App {
     }
 
     fn float_rect(&self, g: &Recent, cx: f32, top: f32, scale: f32) -> [f32; 4] {
-        let (cw, ch) = slot_ui::cart_box(g.platform);
+        let (cw, ch) = slot_ui::cart_box(g.look());
         let (w, h) = (cw as f32 * scale, ch as f32 * scale);
         [cx - w / 2.0, top, w, h]
     }
 
     fn home_rect(&self, g: &Recent) -> [f32; 4] {
-        let (cw, ch) = slot_ui::cart_box(g.platform);
+        let (cw, ch) = slot_ui::cart_box(g.look());
         let (w, h) = (cw as f32, ch as f32);
         [
             self.canvas().w / 2.0 - w / 2.0,
@@ -9865,7 +9865,7 @@ impl App {
     }
 
     fn fresh_rect(&self, g: &Recent, cx: f32) -> [f32; 4] {
-        let (cw, ch) = slot_ui::cart_box(g.platform);
+        let (cw, ch) = slot_ui::cart_box(g.look());
         let (w, h) = (cw as f32 * STACK_PICKED, ch as f32 * STACK_PICKED);
         [
             cx - w / 2.0,
@@ -9876,7 +9876,7 @@ impl App {
     }
 
     fn front_rect(&self, g: &Recent, cx: f32) -> [f32; 4] {
-        let (cw, ch) = slot_ui::cart_box(g.platform);
+        let (cw, ch) = slot_ui::cart_box(g.look());
         let (w, h) = (cw as f32 * STACK_PICKED, ch as f32 * STACK_PICKED);
         [
             cx + STACK_SPREAD - w / 2.0,
@@ -9952,7 +9952,7 @@ impl App {
                     _ => [2, 1, 0][k],
                 };
                 let (side, tilt) = fan[slot];
-                let (cw, ch) = slot_ui::cart_box(g.platform);
+                let (cw, ch) = slot_ui::cart_box(g.look());
                 let (w, h) = (cw as f32 * scale, ch as f32 * scale);
                 let x = cx + side * STACK_SPREAD * s - w / 2.0;
                 let dy = if side == 0.0 { -STACK_RAISE * s } else { 0.0 };
@@ -9979,7 +9979,7 @@ impl App {
     }
 
     fn side_rect(&self, g: &Recent, side: f32) -> [f32; 4] {
-        let (cw, ch) = slot_ui::cart_box(g.platform);
+        let (cw, ch) = slot_ui::cart_box(g.look());
         let (w, h) = (cw as f32 * SIDE_SCALE, ch as f32 * SIDE_SCALE);
         let cx = self.canvas().w / 2.0 + side * SIDE_PITCH;
         [
@@ -10482,7 +10482,7 @@ impl App {
         let room = slot_ui::cart_box(Platform::Gba).1 as f32 * BUNDLE_SCALE;
         let tallest = shown
             .iter()
-            .map(|g| slot_ui::cart_box(g.platform).1 as f32)
+            .map(|g| slot_ui::cart_box(g.look()).1 as f32)
             .fold(0.0, f32::max);
         let scale = match tallest > 0.0 {
             true => BUNDLE_SCALE.min(room / tallest),
@@ -10503,7 +10503,7 @@ impl App {
                 continue;
             };
             let shelf = &self.shelves[at].1;
-            let (cw, ch) = slot_ui::cart_box(g.platform);
+            let (cw, ch) = slot_ui::cart_box(g.look());
             let (w, h) = (cw as f32 * scale, ch as f32 * scale);
             let cx = mid + (k as f32 - (n as f32 - 1.0) / 2.0) * BUNDLE_SPREAD;
             shelf.draw_cart_at(i, [cx - w / 2.0, base - h, w, h], out);

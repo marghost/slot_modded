@@ -85,15 +85,15 @@ pub const DS_LABEL_H: u32 = 184;
 const DS_LABEL: (u32, u32, u32, u32) = (DS_LABEL_X, DS_LABEL_Y, DS_LABEL_W, DS_LABEL_H);
 
 pub fn folder_gb_shell(cart: &Cart) -> Option<GbShell> {
-    match cart.platform {
-        // slot_modded: ports are GBA-shaped carts
+    // slot_modded: a port is drawn as the cart its port.json names (GBA by default)
+    match cart.look() {
         Platform::Gba | Platform::Gbav | Platform::Ports => None,
         #[cfg(feature = "nds")]
         Platform::Nds => None,
         Platform::Gb | Platform::Gbc => Some(match cart.shell.map(|c| c.outline) {
             Some(Outline::Notched) => GbShell::Notched,
             Some(Outline::Rounded) => GbShell::Rounded,
-            _ if cart.platform == Platform::Gbc => GbShell::Rounded,
+            _ if cart.look() == Platform::Gbc => GbShell::Rounded,
             _ => GbShell::Notched,
         }),
     }
@@ -110,6 +110,10 @@ pub fn shelf_shape(cart: &Cart) -> (Option<GbShell>, bool) {
         None => folder_is_clear(cart),
     };
     let shell = crate::shell::indexed_shell(cart);
+    // slot_modded: a port has no ROM header to tell its outline by
+    if cart.platform == Platform::Ports {
+        return (folder_gb_shell(cart), clear(shell));
+    }
     let outline = cart.shell.map(|c| c.outline);
     let shape = match (cart.platform, outline) {
         (Platform::Gba | Platform::Gbav, _) => None,
@@ -127,8 +131,11 @@ pub fn shelf_shape(cart: &Cart) -> (Option<GbShell>, bool) {
 }
 
 pub fn gb_shell_of(cart: &Cart) -> Option<GbShell> {
+    // slot_modded: a port has no ROM header to tell its outline by
+    if cart.platform == Platform::Ports {
+        return folder_gb_shell(cart);
+    }
     match cart.platform {
-        // slot_modded: ports are GBA-shaped carts
         Platform::Gba | Platform::Gbav | Platform::Ports => None,
         #[cfg(feature = "nds")]
         Platform::Nds => None,
