@@ -3,7 +3,7 @@
 Fork versions read `v<slot version>-mod.<feature>.<update>`: the first mod number goes up with new fork features, the
 second with upstream merges, fixes and small changes.
 
-## Unreleased (marghost fork)
+## [1.16.2-mod.4.0](https://github.com/marghost/slot_modded/releases/tag/v1.16.2-mod.4.0) (marghost fork)
 
 Written by Claude Opus (AI), see the [Fork AI Disclosure](README.md#fork-ai-disclosure):
 
