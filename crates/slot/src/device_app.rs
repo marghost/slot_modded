@@ -21,18 +21,22 @@ const LOG_SYNC: Duration = Duration::from_secs(1);
 
 /// slot_modded (from keeponjammin/slot-pico): hands the device to a port and
 /// takes it back. slot keeps its window meanwhile, and renews its surface
-/// after: the port has drawn into the screen since.
+/// after: the port has drawn into the screen since. Returns how it ended.
 fn hand_to_port(
     root: &std::path::Path,
     script: &std::path::Path,
     surface: &mut dyn Surface,
     seated: Option<slot::ports::Still>,
-) {
-    slot::ports::play(root, script, seated);
+) -> slot::ports::Played {
+    let played = slot::ports::play(root, script, seated);
+    if played == slot::ports::Played::SleptOff {
+        return played;
+    }
     if let Err(e) = surface.renew() {
         eprintln!("slot: ports: could not renew the surface: {e}");
     }
     eprintln!("slot: ports: slot again at {:.1} ms", slot::boot_time::ms());
+    played
 }
 
 pub fn run() {
@@ -193,7 +197,13 @@ pub fn run() {
         }
         // slot_modded: a port seated and held gets the device until it quits.
         if let Some(slot::outside::Outside::Port(script)) = frontend.take_hand_off() {
-            hand_to_port(&root, &script, surface.as_mut(), seated.take());
+            let played = hand_to_port(&root, &script, surface.as_mut(), seated.take());
+            // slot_modded: the port slept long enough and quit: power off.
+            if played == slot::ports::Played::SleptOff {
+                eprintln!("slot: ports: powering off after the port's long sleep");
+                frontend.poweroff();
+                return;
+            }
             frontend.back_from_outside(&mut input);
             continue;
         }

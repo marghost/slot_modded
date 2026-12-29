@@ -155,6 +155,30 @@ pub fn stock_shelf(root: &Path) {
     }
 }
 
+/// How long slot waits for the lid shut when the owner has not picked a
+/// time: Base OS's lid.sh waits as long, and slot's own doze does too.
+const LID_OFF_DEFAULT_MIN: u8 = 3;
+
+/// Whether a port asleep for `asleep_for` has slept long enough to be quit
+/// and the console powered off: as long as the Lid Off setting says, as
+/// slot's own doze. Base OS's lid.sh powers off a minute later, with the
+/// port stopped and its progress lost.
+pub fn slept_long_enough(asleep_for: Duration, lid_off_min: Option<u8>) -> bool {
+    let min = lid_off_min.unwrap_or(LID_OFF_DEFAULT_MIN);
+    asleep_for >= Duration::from_secs(u64::from(min) * 60)
+}
+
+/// How a port ended, as slot is to go on after it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Played {
+    /// It did not start.
+    NotStarted,
+    /// It quit, by itself or asked: slot carries on.
+    Quit,
+    /// It slept long enough to be quit: slot powers the console off.
+    SleptOff,
+}
+
 /// The shelf as it can be played: the PortMaster cart joins a shelf but
 /// never makes one. Without two other carts it is left off, so a card of
 /// one game still starts straight into it and an empty card stays empty,
@@ -1511,18 +1535,18 @@ mod runner {
     const SAVE_AFTER_MS: Millis = 1000;
 
     /// Plays the port `script` and returns once it has quit, with the line
-    /// out and the display engine as they were. False when it did not start.
+    /// out and the display engine as they were, and how it ended.
     /// `seated` is the frame slot showed with the cart in the slot and the
     /// screen still off: leaving the port powers off into it, as leaving a
     /// game does, and slot ejects the cart from it.
-    pub fn play(root: &Path, script: &Path, seated: Option<Still>) -> bool {
+    pub fn play(root: &Path, script: &Path, seated: Option<Still>) -> Played {
         if !installed(root) {
             eprintln!("slot: ports: no runtime in {}", runtime_dir(root).display());
             Message::default().last_say("The ports runtime is not on the card.");
             if let Some(s) = &seated {
                 s.show();
             }
-            return false;
+            return Played::NotStarted;
         }
         let _ = std::fs::create_dir_all(home_dir(root));
         if restore_control(root) > 0 {
@@ -1573,7 +1597,7 @@ mod runner {
                 }
                 screen.restore();
                 sound.restore();
-                return false;
+                return Played::NotStarted;
             }
         };
         let pgid = child.id() as libc::pid_t;
@@ -1581,6 +1605,7 @@ mod runner {
         let Ended {
             status,
             powered_off,
+            slept_off,
             mut quitting,
         } = watch(
             &mut child,
@@ -1613,6 +1638,14 @@ mod runner {
             eprintln!("slot: ports: it stopped saying: {words}");
             message.last_say(&words);
         }
+        // slot_modded: slept long enough, the console powers off with the
+        // screen as it is, off.
+        if slept_off {
+            screen.restore();
+            sound.restore();
+            save_state(root, &state);
+            return Played::SleptOff;
+        }
         if let Some(s) = &seated {
             match (powered_off, Still::take()) {
                 // Already powered off into the seated cart: put it back
@@ -1626,7 +1659,7 @@ mod runner {
         sound.restore();
         platform.set_backlight(state.brightness + 1);
         save_state(root, &state);
-        true
+        Played::Quit
     }
 
     /// How long PortMaster waits for the network slot holds for it: about
@@ -1782,10 +1815,12 @@ mod runner {
     }
 
     /// How a port ended: bash's exit code, whether it already powered off
-    /// into the seated cart, and whether the owner asked it to quit.
+    /// into the seated cart, whether it was quit for sleeping long enough,
+    /// and whether it was asked to quit.
     struct Ended {
         status: i32,
         powered_off: bool,
+        slept_off: bool,
         quitting: Option<Quitting>,
     }
 
@@ -1807,6 +1842,7 @@ mod runner {
         message: &mut Message,
     ) -> Ended {
         let mut powered_off = false;
+        let mut slept_off = false;
         let nodes: Vec<PathBuf> = keymap.pick_devices(Path::new(DEV), Path::new(SYS));
         let files: Vec<File> = nodes.iter().filter_map(|n| File::open(n).ok()).collect();
         for f in &files {
@@ -1818,6 +1854,7 @@ mod runner {
         let mut sleep = Sleep {
             pgid,
             asleep: false,
+            since: None,
         };
         let mut gestures = Gestures::new();
         gestures.set_entries(
@@ -1839,6 +1876,7 @@ mod runner {
                 return Ended {
                     status: status.code().unwrap_or(-1),
                     powered_off,
+                    slept_off,
                     quitting,
                 };
             }
@@ -1847,6 +1885,20 @@ mod runner {
             }
             if let Some(q) = &mut quitting {
                 q.tick();
+            }
+            // slot_modded: asleep long enough, the port is asked to quit, so
+            // it can save, and the console powers off after it, before
+            // lid.sh powers it off with the port stopped. The screen stays
+            // off, and the lid or POWER no longer wake it.
+            if let Some(since) = sleep.since {
+                if quitting.is_none() && slept_long_enough(since.elapsed(), state.lid_off_min) {
+                    eprintln!(
+                        "slot: ports: asleep {} min, quitting to power off",
+                        since.elapsed().as_secs() / 60
+                    );
+                    quitting = Some(Quitting::asked(pgid));
+                    slept_off = true;
+                }
             }
             if log_checked.elapsed() >= LOG_CHECK {
                 log_checked = Instant::now();
@@ -1940,10 +1992,12 @@ mod runner {
         }
     }
 
-    /// The port asleep: stopped, all of its group, with the screen off.
+    /// The port asleep: stopped, all of its group, with the screen off,
+    /// since when.
     struct Sleep {
         pgid: libc::pid_t,
         asleep: bool,
+        since: Option<Instant>,
     }
 
     impl Sleep {
@@ -1957,6 +2011,7 @@ mod runner {
                 return;
             }
             self.asleep = asleep;
+            self.since = asleep.then(Instant::now);
             eprintln!("slot: ports: {}", if asleep { "sleep" } else { "wake" });
             match asleep {
                 true => {

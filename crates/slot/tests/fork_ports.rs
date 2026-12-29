@@ -221,3 +221,17 @@ fn turning_kid_mode_on_and_off_takes_the_portmaster_cart_off_and_back() {
     assert_eq!(read_slot_state(d.path()).kid_mode, KidMode::Off);
     assert_eq!(ports(&a), ["Meritous", "PortMaster"]);
 }
+
+#[test]
+fn a_port_asleep_as_long_as_lid_off_says_is_quit_to_power_off() {
+    use slot::ports::slept_long_enough;
+    use std::time::Duration;
+    let min = |m: u64| Duration::from_secs(m * 60);
+    assert!(!slept_long_enough(min(1) - Duration::from_secs(1), Some(1)));
+    assert!(slept_long_enough(min(1), Some(1)));
+    assert!(!slept_long_enough(min(10), Some(15)));
+    assert!(slept_long_enough(min(30), Some(30)));
+    // No Lid Off picked: three minutes, as Base OS's lid.sh and slot's doze.
+    assert!(!slept_long_enough(min(3) - Duration::from_secs(1), None));
+    assert!(slept_long_enough(min(3), None));
+}
