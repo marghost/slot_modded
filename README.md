@@ -43,6 +43,7 @@ Wi-Fi from the handheld itself: no PC needed.
 | 2. Install | In PortMaster, pick a port and install it, then quit PortMaster: the port is on the shelf, with its cover as the label |
 | 3. Play | Press **A** on a port: it goes in like a game. slot's volume, brightness and blue light shortcuts, the lid and POWER keep working |
 | 4. Quit | **Hold MENU**: the port closes and its cart ejects onto the shelf |
+| Sleep | Shut the lid or tap POWER: the port pauses. Left asleep as long as MENU → System → **Lid Power Off**, it quits (so it can save) and the console powers off |
 
 Good to know: 64-bit ports only (32-bit ones go back to the shelf). Tested on the RG35XXSP. Hide the PortMaster cart with MENU → Shelf → **PortMaster Cart**; Kid Mode
 hides it too. Ports run on slot thanks to [slot-pico](https://github.com/keeponjammin/slot-pico) by keeponjammin.
@@ -76,7 +77,7 @@ Everything technical lives in the wiki, one page per topic all the documentation
 | **Keep FF Pitch** | Settings: MENU → Gameplay → **Keep FF Pitch** (also in game: MENU → Settings → Gameplay), with Fast Forward Sound on. Fast-forward keeps the music at its normal pitch |
 | **BaseOS updates only** | MENU → System → **Check for Updates** updates BaseOS, never slot: the built-in slot update would replace this fork with the original slot. Update slot from this page instead |
 | **`_modded` boot logo** | Gamebit → Customization → Boot Logo shows it as the default; **Use slot_modded logo** brings it back |
-| **PortMaster ports** | A **Ports** shelf: press A on the **PortMaster** cart to install ports over Wi-Fi, then play them like carts. Hold MENU to quit a port. The first port downloads the ports runtime once (~37 MB, Wi-Fi). 64-bit ports only. Hide the PortMaster cart: MENU → Shelf → **PortMaster Cart** |
+| **PortMaster ports** | A **Ports** shelf: press A on the **PortMaster** cart to install ports over Wi-Fi, then play them like carts. Hold MENU to quit a port; a port left asleep past Lid Power Off quits and the console powers off. The first port downloads the ports runtime once (~37 MB, Wi-Fi). 64-bit ports only. Hide the PortMaster cart: MENU → Shelf → **PortMaster Cart** |
 
 # Try this fork on your device
 

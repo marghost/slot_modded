@@ -3,6 +3,16 @@
 Fork versions read `v<slot version>-mod.<feature>.<update>`: the first mod number goes up with new fork features, the
 second with upstream merges, fixes and small changes.
 
+## [1.16.2-mod.3.2](https://github.com/marghost/slot_modded/releases/tag/v1.16.2-mod.3.2) (marghost fork)
+
+Written by Claude Opus (AI), see the [Fork AI Disclosure](README.md#fork-ai-disclosure):
+
+- **Ports power off safely after a long sleep**: a port put to sleep with the lid or POWER now quits once it has slept
+  as long as MENU → System → **Lid Power Off** (3 minutes when unset), so it can save, and slot powers the console off
+  the usual way. Before, Base OS powered off a minute later with the port frozen and its progress lost, and a POWER
+  sleep with the lid open never powered off. Waking it before then works as before.
+- To update, replace `System/slot`.
+
 ## [1.16.2-mod.3.1](https://github.com/marghost/slot_modded/releases/tag/v1.16.2-mod.3.1) (marghost fork)
 
 Written by Claude Opus (AI), see the [Fork AI Disclosure](README.md#fork-ai-disclosure):
