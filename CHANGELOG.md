@@ -3,6 +3,20 @@
 Fork versions read `v<slot version>-mod.<feature>.<update>`: the first mod number goes up with new fork features, the
 second with upstream merges, fixes and small changes.
 
+## Unreleased (marghost fork)
+
+Written by Claude Opus (AI), see the [Fork AI Disclosure](README.md#fork-ai-disclosure):
+
+- **Pokémon straight from the shelf**: with
+  [gen1recomp_slot_modded](https://github.com/marghost/gen1recomp_slot_modded), each Pokémon game has its own cart on
+  the Ports shelf that starts right into that game, and now those carts look like the real ones: a red Game Boy cart
+  for Red, a glittery Game Boy Color cart for Crystal, a see-through GBA cart for FireRed.
+- Any port can do the same: add `"slot_cart": "gb"` (or `gbc`, `gba`) and `"slot_shell": "c72129 solid"` (a colour,
+  then `solid`, `clear` or `glitter`) to `attr` in its `port.json`. The cart, its plastic and its label shape follow
+  everywhere, Favorites included. Ports without these lines stay GBA carts, and your own `Labels/cart_shell.txt` still
+  wins.
+- To update, replace `System/slot`.
+
 ## [1.16.2-mod.3.2](https://github.com/marghost/slot_modded/releases/tag/v1.16.2-mod.3.2) (marghost fork)
 
 Written by Claude Opus (AI), see the [Fork AI Disclosure](README.md#fork-ai-disclosure):

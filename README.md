@@ -48,6 +48,23 @@ Wi-Fi from the handheld itself: no PC needed.
 Good to know: 64-bit ports only (32-bit ones go back to the shelf). Tested on the RG35XXSP. Hide the PortMaster cart with MENU → Shelf → **PortMaster Cart**; Kid Mode
 hides it too. Ports run on slot thanks to [slot-pico](https://github.com/keeponjammin/slot-pico) by keeponjammin.
 
+## 🎮 Pokémon straight from the shelf
+
+With [gen1recomp_slot_modded](https://github.com/marghost/gen1recomp_slot_modded), every Pokémon game you import gets
+its own cart on the Ports shelf. Press **A** on Pokémon Red and you're in Pokémon Red: no launcher, no menu in between.
+Quit, and you're back on the shelf.
+
+And the carts look the part: a red Game Boy cart for Red, a glittery Game Boy Color cart for Crystal, a see-through
+GBA cart for FireRed. Any port can do this with two lines inside `attr` in its `port.json`:
+
+```json
+"slot_cart": "gb",
+"slot_shell": "c72129 solid"
+```
+
+`slot_cart` is the cart (`gb`, `gbc` or `gba`). `slot_shell` is the plastic: a colour, then `solid`, `clear` or
+`glitter`.
+
 # Documentation - [The Wiki](https://github.com/marghost/slot_modded/wiki)
 
 Everything technical lives in the wiki, one page per topic all the documentation you need:
@@ -78,6 +95,7 @@ Everything technical lives in the wiki, one page per topic all the documentation
 | **BaseOS updates only** | MENU → System → **Check for Updates** updates BaseOS, never slot: the built-in slot update would replace this fork with the original slot. Update slot from this page instead |
 | **`_modded` boot logo** | Gamebit → Customization → Boot Logo shows it as the default; **Use slot_modded logo** brings it back |
 | **PortMaster ports** | A **Ports** shelf: press A on the **PortMaster** cart to install ports over Wi-Fi, then play them like carts. Hold MENU to quit a port; a port left asleep past Lid Power Off quits and the console powers off. The first port downloads the ports runtime once (~37 MB, Wi-Fi). 64-bit ports only. Hide the PortMaster cart: MENU → Shelf → **PortMaster Cart** |
+| **Pokémon straight from the shelf** | With [gen1recomp_slot_modded](https://github.com/marghost/gen1recomp_slot_modded), each Pokémon game gets its own cart: press A and you're in the game, no launcher. The carts look like the real ones. See [Pokémon straight from the shelf](#-pokémon-straight-from-the-shelf) |
 
 # Try this fork on your device
 
