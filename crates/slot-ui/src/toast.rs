@@ -49,12 +49,16 @@ pub enum Toast {
     PortsFetchFailed,
     PortsNeedWifi,
     PortsConsoleOnly,
+    /// slot_modded: the gen1recomp cart's install, update or QoL change.
+    Gen1Installing,
+    Gen1Ready,
+    Gen1Failed,
     Palette(GbColors),
     Duplicate(QuickRow),
 }
 
 impl Toast {
-    const FIXED: [Toast; 39] = [
+    const FIXED: [Toast; 42] = [
         Toast::StateSaved,
         Toast::StateLoaded,
         Toast::GameReset,
@@ -94,6 +98,9 @@ impl Toast {
         Toast::PortsFetchFailed,
         Toast::PortsNeedWifi,
         Toast::PortsConsoleOnly,
+        Toast::Gen1Installing,
+        Toast::Gen1Ready,
+        Toast::Gen1Failed,
     ];
 
     pub fn all() -> Vec<Toast> {
@@ -140,7 +147,10 @@ impl Toast {
             | Toast::PortsReady
             | Toast::PortsFetchFailed
             | Toast::PortsNeedWifi
-            | Toast::PortsConsoleOnly => WARNING_HOLD_MS,
+            | Toast::PortsConsoleOnly
+            | Toast::Gen1Installing
+            | Toast::Gen1Ready
+            | Toast::Gen1Failed => WARNING_HOLD_MS,
             Toast::TintOff | Toast::TintLow | Toast::TintMedium | Toast::TintHigh => TINT_HOLD_MS,
             _ => crate::hud::HUD_MS,
         }
@@ -205,6 +215,9 @@ impl Toast {
             Toast::PortsFetchFailed => "Could not get ports ready",
             Toast::PortsNeedWifi => "Ports need Wi-Fi once",
             Toast::PortsConsoleOnly => "Ports play on the console",
+            Toast::Gen1Installing => "Installing gen1recomp",
+            Toast::Gen1Ready => "gen1recomp is ready",
+            Toast::Gen1Failed => "gen1recomp did not install",
             Toast::Palette(p) => p.label(),
             Toast::Duplicate(_) => "",
         }

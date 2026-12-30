@@ -1,4 +1,5 @@
 // slot_modded: PortMaster ports and the hand-off to them, kept in files of their own.
+mod gen1_app;
 mod hand_off;
 mod ports_app;
 
@@ -710,6 +711,7 @@ pub struct App {
     relaunching: bool,
     // slot_modded: PortMaster ports.
     ports_app: ports_app::PortsApp,
+    gen1_app: gen1_app::Gen1App, // slot_modded
     hand_off: hand_off::HandOff,
     repairing: bool,
     repair_prompt: bool,
@@ -1257,6 +1259,7 @@ impl App {
             restarting: false,
             relaunching: false,
             ports_app: Default::default(),
+            gen1_app: Default::default(),
             hand_off: Default::default(),
             repairing: false,
             repair_prompt: false,
@@ -3309,8 +3312,8 @@ impl App {
         };
         let mut carts: Vec<Cart> = self
             .carts()
-            // slot_modded: the PortMaster cart is no game for All Games.
-            .filter(|c| !(c.platform == Platform::Ports && crate::ports::is_portmaster(&c.rom)))
+            // slot_modded: the PortMaster and gen1recomp carts are no games for All Games.
+            .filter(|c| !(c.platform == Platform::Ports && crate::ports::is_tool_cart(&c.rom)))
             .cloned()
             .collect();
         carts.sort_by(|a, b| {
@@ -6349,6 +6352,7 @@ impl App {
         );
         let adjusts = self.fetch_art.is_some()
             || self.ports_page_open() // slot_modded
+            || self.gen1_page_open() // slot_modded
             || self.studio.is_some()
             || (self.server.is_some() && server_adjusts);
         if adjusts && self.adjust(action) {
@@ -6360,6 +6364,10 @@ impl App {
         // slot_modded: the page getting the ports runtime.
         if self.ports_page_open() {
             return self.ports_page_input(action);
+        }
+        // slot_modded: the gen1recomp cart's page.
+        if self.gen1_page_open() {
+            return self.gen1_page_input(action);
         }
         if self.studio.is_some() {
             return self.studio_input(action);
@@ -8765,6 +8773,11 @@ impl App {
             self.draw_ports_page(out);
             return self.hud.draw(self.canvas(), self.now(), out);
         }
+        // slot_modded: the gen1recomp cart's page.
+        if self.gen1_page_open() && !matches!(self.phase, Phase::Doze { .. }) {
+            self.draw_gen1_page(out);
+            return self.hud.draw(self.canvas(), self.now(), out);
+        }
         if self.studio.is_some() && !matches!(self.phase, Phase::Doze { .. }) {
             self.draw_studio(out);
             return self.hud.draw(self.canvas(), self.now(), out);
@@ -11119,6 +11132,10 @@ impl App {
         }) else {
             return;
         };
+        // slot_modded: the gen1recomp cart opens its page instead.
+        if platform == Platform::Ports && !self.gen1_may_insert(at) {
+            return;
+        }
         // slot_modded: a port goes in only with the runtime on the card.
         if platform == Platform::Ports && !self.port_may_insert(at) {
             return;

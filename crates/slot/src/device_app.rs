@@ -25,10 +25,11 @@ const LOG_SYNC: Duration = Duration::from_secs(1);
 fn hand_to_port(
     root: &std::path::Path,
     script: &std::path::Path,
+    env: &[(String, String)],
     surface: &mut dyn Surface,
     seated: Option<slot::ports::Still>,
 ) -> slot::ports::Played {
-    let played = slot::ports::play(root, script, seated);
+    let played = slot::ports::play(root, script, env, seated);
     if played == slot::ports::Played::SleptOff {
         return played;
     }
@@ -196,8 +197,8 @@ pub fn run() {
             frontend.restart();
         }
         // slot_modded: a port seated and held gets the device until it quits.
-        if let Some(slot::outside::Outside::Port(script)) = frontend.take_hand_off() {
-            let played = hand_to_port(&root, &script, surface.as_mut(), seated.take());
+        if let Some(slot::outside::Outside::Port(script, env)) = frontend.take_hand_off() {
+            let played = hand_to_port(&root, &script, &env, surface.as_mut(), seated.take());
             // slot_modded: the port slept long enough and quit: power off.
             if played == slot::ports::Played::SleptOff {
                 eprintln!("slot: ports: powering off after the port's long sleep");

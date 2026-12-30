@@ -1,0 +1,76 @@
+{
+  "format": 1,
+  "pack": "v0.4.20-mod.test",
+  "official": "0.4.20",
+  "port": {
+    "script": "Gen1recomp.sh",
+    "dir": "gen1recomp"
+  },
+  "credit": "Based on the Pokemon Gen 1 Recompilation Project by BOIS CLUB GAMES, LLC (https://github.com/bryanthaboi/gen1recomp)",
+  "steps": [
+    {
+      "name": "gen1recomp 0.4.20 (official, by BOIS CLUB GAMES)",
+      "url": "https://github.com/bryanthaboi/gen1recomp/releases/download/v0.4.20/gen1recomp-0.4.20-rg34xxsp-stockos64-mod.zip",
+      "sha256": "c86dc40e40d81a5074e4b3d901e4f5cf9e3ef1c6d55f9ef0cc53868c6400c6d4",
+      "into": "",
+      "when": "official"
+    },
+    {
+      "name": "gen1recomp_slot_modded v0.4.20-mod.test",
+      "url": "https://github.com/marghost/gen1recomp_slot_modded/releases/download/v0.4.20-mod.test/gen1recomp_slot_modded-v0.4.20-mod.test.zip",
+      "sha256": "ec16044d653ce018454147710b8793974c387266418878ec9aae2af980ef1189",
+      "into": ""
+    },
+    {
+      "name": "SuperVoxel69 0.1.13 (by bryanthaboi)",
+      "url": "https://github.com/bryanthaboi/supervoxel69/releases/download/v0.1.13/supervoxel69-0.1.13.zip",
+      "sha256": "2c01ceaee9f8619ff681f273860f7f4ab9c891f2b586bf17ccd7a647dd24acde",
+      "into": "gen1recomp/lovegame/mods/supervoxel69"
+    },
+    {
+      "name": "QoL Toggles 1.31.1 (by ShaneMcGovernIE)",
+      "url": "https://github.com/Nexhas28/qol_toggles/releases/download/v1.31.1/qol_toggles-1.31.1.zip",
+      "sha256": "5ac81d3182f8fd4d43bc28e841dc1b3b6cfe6ab99958fce5d3226b0fe748f21b",
+      "into": "gen1recomp/lovegame/mods/qol_toggles",
+      "group": "qol"
+    },
+    {
+      "name": "Exp Share 0.1.11 (by ShaneMcGovernIE)",
+      "url": "https://github.com/Nexhas28/exp_share/releases/download/v0.1.11/exp_share-0.1.11.zip",
+      "sha256": "b098c533021fbd1bb7c900dc96f38db2ca5ee7f725e388678814f9e907341893",
+      "into": "gen1recomp/lovegame/mods/exp_share",
+      "group": "qol"
+    },
+    {
+      "name": "Useful Move Info 1.4.0 (by ShaneMcGovernIE)",
+      "url": "https://github.com/Nexhas28/useful-move-info/releases/download/v1.4.0/useful_move_info-1.4.0.zip",
+      "sha256": "33f25d832de386a47113c82d5744c1cf2b6b6688cfb719b5ec5e3707159e4340",
+      "into": "gen1recomp/lovegame/mods/useful_move_info",
+      "group": "qol"
+    },
+    {
+      "name": "Battle Move Info 1.0.7 (by masterwebx)",
+      "url": "https://github.com/masterwebx/gen1recomp-battle-move-info/releases/download/v1.0.7/MOVE_MATCHUP-1.0.7.zip",
+      "sha256": "99824daa20c7a06d792b73bb2aa0e8a4cce22bfaa46bde63be7f2a4a385c77c8",
+      "into": "gen1recomp/lovegame/mods/MOVE_MATCHUP",
+      "group": "qol"
+    },
+    {
+      "name": "Battle Move Info: remove the older copy its zip carries",
+      "delete": "gen1recomp/lovegame/mods/MOVE_MATCHUP/MOVE_MATCHUP-1.0.6.zip",
+      "group": "qol"
+    },
+    {
+      "name": "PokeBag+ 0.5.0 (by Code-Grub)",
+      "url": "https://github.com/Code-Grub/pokebag-plus/releases/download/v0.5.0/pokebag_plus-0.5.0.zip",
+      "sha256": "3d16d0d605dfdcd8c93502bc4ea749453dfb793f023ccd915e76fd1308582c1f",
+      "into": "gen1recomp/lovegame/mods/pokebag_plus",
+      "group": "qol"
+    }
+  ],
+  "after": {
+    "env": {
+      "POKEPORT_OPEN_IMPORT": "1"
+    }
+  }
+}

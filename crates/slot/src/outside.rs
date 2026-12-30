@@ -6,6 +6,7 @@ use std::path::PathBuf;
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum Outside {
-    /// A PortMaster port: its script in `Games/PORTS`.
-    Port(PathBuf),
+    /// A PortMaster port: its script in `Games/PORTS`, and what else to set
+    /// in its environment.
+    Port(PathBuf, Vec<(String, String)>),
 }

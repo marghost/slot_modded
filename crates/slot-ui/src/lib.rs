@@ -26,6 +26,8 @@ mod icon;
 mod keyboard;
 mod link_art;
 mod modded;
+// slot_modded: the gen1recomp cart's page.
+mod gen1_page;
 mod network_menu;
 mod plate;
 mod polaroids;
@@ -102,6 +104,7 @@ pub use footer::{
     draw_corners, draw_footer, draw_kid_icon, draw_wifi_icon, footer_y, kid_icon_by_clock, Printed,
     FOOTER_Y, KID_ICON_PX,
 };
+pub use gen1_page::{gen1_face, Gen1Face, GEN1_DARK, GEN1_DIM, GEN1_INK, GEN1_RED};
 pub use guide::{
     cell, fitting_zoom, guide_help_face, mono_font, page_box, Guide, GuideGlyphs, GuideView,
     GUIDE_COLUMNS, GUIDE_HELP_HINT, GUIDE_HELP_TITLE, GUIDE_HINTS, GUIDE_ZOOMS, PAN_COLS,

@@ -369,6 +369,10 @@ fn handwritten(s: &Spec, cart: &Cart) -> Option<CartFace> {
     if cart.platform == Platform::Nds {
         return None;
     }
+    // slot_modded: a port with no label gets slot's printed label, not handwriting.
+    if cart.platform == Platform::Ports {
+        return None;
+    }
     let (mut face, written) = hand_parts(s, cart)?;
     paste_ink(s, &mut face, written.colour, &written.ink);
     clip_to_silhouette(s, &mut face);
@@ -378,6 +382,10 @@ fn handwritten(s: &Spec, cart: &Cart) -> Option<CartFace> {
 pub fn writes_by_hand(cart: &Cart) -> bool {
     #[cfg(feature = "nds")]
     if cart.platform == Platform::Nds {
+        return false;
+    }
+    // slot_modded: as in `handwritten`.
+    if cart.platform == Platform::Ports {
         return false;
     }
     cart.label.is_none() && crate::hand::hand_font().is_some()
@@ -395,6 +403,10 @@ pub fn hand_reveal(cart: &Cart, frames: u32) -> Option<HandReveal> {
     let s = spec(shape_of(cart));
     #[cfg(feature = "nds")]
     if cart.platform == Platform::Nds {
+        return None;
+    }
+    // slot_modded: as in `handwritten`.
+    if cart.platform == Platform::Ports {
         return None;
     }
     let (mut blank, written) = hand_parts(&s, cart)?;

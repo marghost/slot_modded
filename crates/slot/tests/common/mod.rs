@@ -94,6 +94,8 @@ fn tmp_root() -> TempDir {
     // slot_modded: upstream's tests run on a card without the PortMaster cart;
     // tests/fork_ports.rs takes this marker away to get it.
     std::fs::write(d.path().join(slot::ports::PORTMASTER_STOCKED), b"").expect("stock marker");
+    // slot_modded: and without the gen1recomp cart; tests/fork_install.rs takes it away.
+    std::fs::write(d.path().join(slot::ports::install::STOCKED), b"").expect("stock marker");
     d
 }
 

@@ -77,6 +77,7 @@ pub struct Frontend {
     fetch_sync: FetchSync,
     // slot_modded: the lines of the page getting the ports runtime, and their textures.
     ports_text: (Vec<String>, Vec<Option<TexId>>),
+    gen1_text: (Vec<slot_ui::Gen1Face>, Vec<Option<TexId>>), // slot_modded
     boot: hand_off::BootFace,
     studio_sync: StudioSync,
     print_tex: Option<crate::print_scene::PrintTextures>,
@@ -406,6 +407,30 @@ fn sync_ports_page(
     *shown = lines;
 }
 
+/// slot_modded: makes the faces of the gen1recomp cart's page whenever they change.
+fn sync_gen1_page(
+    app: &mut App,
+    compositor: &mut Compositor,
+    (shown, texes): &mut (Vec<slot_ui::Gen1Face>, Vec<Option<TexId>>),
+) {
+    let lines = app.gen1_page_faces();
+    if lines == *shown {
+        return;
+    }
+    texes.resize(lines.len().max(texes.len()), None);
+    let mut up = Vec::new();
+    for (i, line) in lines.iter().enumerate() {
+        let face = slot_ui::gen1_face(line);
+        up.push((
+            upload_rgba(compositor, &mut texes[i], face.w, face.h, &face.rgba),
+            face.w,
+            face.h,
+        ));
+    }
+    app.set_gen1_text(up);
+    *shown = lines;
+}
+
 fn sync_fetch_art(app: &mut App, compositor: &mut Compositor, st: &mut FetchSync) {
     use crate::fetch_art::FetchTex;
     use crate::fetch_faces::{FaceDone, FaceJob};
@@ -691,6 +716,7 @@ impl Frontend {
             update_text: UpdateText::default(),
             fetch_sync: FetchSync::new(),
             ports_text: Default::default(),
+            gen1_text: Default::default(),
             boot: Default::default(),
             studio_sync: StudioSync::new(),
             print_tex: None,
@@ -1387,6 +1413,7 @@ impl Frontend {
         sync_update(self.session.app_mut(), compositor, &mut self.update_text);
         sync_fetch_art(self.session.app_mut(), compositor, &mut self.fetch_sync);
         sync_ports_page(self.session.app_mut(), compositor, &mut self.ports_text); // slot_modded
+        sync_gen1_page(self.session.app_mut(), compositor, &mut self.gen1_text); // slot_modded
         self.sync_boot_screen(compositor); // slot_modded
         sync_studio(self.session.app_mut(), compositor, &mut self.studio_sync);
         self.step_print_stage(compositor);

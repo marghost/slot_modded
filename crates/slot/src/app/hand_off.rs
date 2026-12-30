@@ -65,7 +65,8 @@ impl App {
             self.hand_off.boot_next += 1;
             let canvas = self.canvas();
             let (w, h) = (canvas.w.round() as u32, canvas.h.round() as u32);
-            let cart = self.shelf().carts[at].clone();
+            // slot_modded: the gen1recomp cart starts gen1recomp, and shows its screen.
+            let cart = self.gen1_boot_cart(self.shelf().carts[at].clone());
             self.hand_off.boot_job = std::thread::Builder::new()
                 .name("slot-boot-screen".into())
                 .spawn(move || boot_screen_of(&cart, w, h))
@@ -106,7 +107,7 @@ impl App {
     /// For a frontend that cannot run a port itself, as on a PC: says so and
     /// ejects the cart.
     pub fn hand_off_by_relaunch(&mut self, outside: &crate::outside::Outside) {
-        let crate::outside::Outside::Port(script) = outside;
+        let crate::outside::Outside::Port(script, _) = outside;
         eprintln!(
             "slot: ports: {} plays on the console only",
             script.display()
@@ -145,8 +146,8 @@ impl App {
             return;
         };
         // PortMaster may have installed ports: put them on the shelf, and cut
-        // their labels.
-        if crate::ports::is_portmaster(&cart.rom) {
+        // their labels. slot_modded: and gen1recomp, from its GAMES page.
+        if crate::ports::is_tool_cart(&cart.rom) {
             self.start_port_labels();
             if let Ok(carts) = scan(&root) {
                 self.adopt_rescan(carts);
@@ -304,7 +305,10 @@ impl App {
         if self.wifi_wanted() {
             self.hold_wifi();
         }
-        self.hand_off.outside = Some(crate::outside::Outside::Port(cart.rom.clone()));
+        let outside = self
+            .gen1_hand_off(&cart.rom)
+            .unwrap_or_else(|| crate::outside::Outside::Port(cart.rom.clone(), Vec::new()));
+        self.hand_off.outside = Some(outside);
     }
 
     /// Whether the PortMaster cart is in the slot. PortMaster finds and

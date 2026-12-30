@@ -1659,7 +1659,13 @@ pub fn prompt_legends(ink: [u8; 3], no: &str, yes: &str) -> [UndoFace; 2] {
 }
 
 /// `hint_on_right` puts the word after the button, for a legend parked on the left of the footer.
-fn with_hint(button: UndoFace, label: &str, ink: Option<[u8; 3]>, hint_on_right: bool) -> UndoFace {
+// slot_modded: pub(crate), for the gen1recomp cart's page.
+pub(crate) fn with_hint(
+    button: UndoFace,
+    label: &str,
+    ink: Option<[u8; 3]>,
+    hint_on_right: bool,
+) -> UndoFace {
     let word = match ink {
         Some(ink) => word_ink(label, ink),
         None => word_face(label),

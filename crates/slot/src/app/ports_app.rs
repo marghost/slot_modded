@@ -61,6 +61,7 @@ impl App {
     /// Keeps up with the runtime coming in and the ports' labels being cut.
     pub(super) fn poll_ports(&mut self) {
         self.poll_ports_fetch();
+        self.poll_gen1();
         self.poll_port_labels();
         self.poll_boot_screen();
     }
@@ -73,7 +74,7 @@ impl App {
             return false;
         };
         let (rom, stem) = (cart.rom.clone(), cart.stem.clone());
-        if crate::ports::is_portmaster(&rom) && self.kid_locked() {
+        if crate::ports::is_tool_cart(&rom) && self.kid_locked() {
             return false;
         }
         let ready = self
@@ -167,6 +168,11 @@ impl App {
                 }
             }
         }
+    }
+
+    /// Whether the runtime is coming in.
+    pub(super) fn ports_fetching(&self) -> bool {
+        self.ports_app.fetch.is_some()
     }
 
     /// Whether the page getting the runtime is open.

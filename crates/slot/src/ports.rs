@@ -22,6 +22,8 @@ use slot_store::{BLUE_LIGHT_MAX, VOLUME_MAX};
 
 #[cfg(unix)]
 mod fb;
+/// slot_modded: gen1recomp_slot_modded in one press.
+pub mod install;
 mod levels;
 mod pads;
 
@@ -129,6 +131,12 @@ pub fn is_portmaster(path: &Path) -> bool {
         .is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case(PORTMASTER_FILE))
 }
 
+/// slot_modded: a cart slot put on the Ports shelf to do something with,
+/// not a game: the PortMaster cart and the gen1recomp cart.
+pub fn is_tool_cart(path: &Path) -> bool {
+    is_portmaster(path) || install::is_tool(path)
+}
+
 /// Run on every boot: puts right a runtime cut off as it was replaced, and
 /// puts the PortMaster cart on the Ports shelf once, on every card, and its
 /// label beside it while it has none. Ports that have no label get theirs
@@ -154,6 +162,7 @@ pub fn stock_shelf(root: &Path) {
             eprintln!("slot: ports: {}: {e}", label.display());
         }
     }
+    install::stock(root);
 }
 
 /// How long slot waits for the lid shut when the owner has not picked a
@@ -193,9 +202,20 @@ pub fn playable(
 ) -> Vec<slot_store::Cart> {
     let portmaster =
         |c: &slot_store::Cart| c.platform == slot_store::Platform::Ports && is_portmaster(&c.rom);
-    let others = carts.iter().filter(|c| !portmaster(c)).count();
+    // slot_modded: the gen1recomp cart goes as the PortMaster cart does,
+    // though the PortMaster Cart setting is the PortMaster cart's alone.
+    let gen1recomp = |c: &slot_store::Cart| {
+        c.platform == slot_store::Platform::Ports && install::is_tool(&c.rom)
+    };
+    let others = carts
+        .iter()
+        .filter(|c| !portmaster(c) && !gen1recomp(c))
+        .count();
     if kid_mode || !shown || others < 2 {
         carts.retain(|c| !portmaster(c));
+    }
+    if kid_mode || others < 2 {
+        carts.retain(|c| !gen1recomp(c));
     }
     slot_store::port_look::set(looks(&carts));
     carts
@@ -1613,11 +1633,17 @@ mod runner {
     const SAVE_AFTER_MS: Millis = 1000;
 
     /// Plays the port `script` and returns once it has quit, with the line
-    /// out and the display engine as they were, and how it ended.
+    /// out and the display engine as they were, and how it ended. slot_modded:
+    /// `extra` is set for it too, as gen1recomp's `POKEPORT_OPEN_IMPORT`.
     /// `seated` is the frame slot showed with the cart in the slot and the
     /// screen still off: leaving the port powers off into it, as leaving a
     /// game does, and slot ejects the cart from it.
-    pub fn play(root: &Path, script: &Path, seated: Option<Still>) -> Played {
+    pub fn play(
+        root: &Path,
+        script: &Path,
+        extra: &[(String, String)],
+        seated: Option<Still>,
+    ) -> Played {
         if !installed(root) {
             eprintln!("slot: ports: no runtime in {}", runtime_dir(root).display());
             Message::default().last_say("The ports runtime is not on the card.");
@@ -1650,6 +1676,7 @@ mod runner {
             .env_remove("LD_PRELOAD")
             .env_remove("LD_LIBRARY_PATH")
             .envs(environment(root, &mappings, &pads))
+            .envs(extra.iter().map(|(k, v)| (k.as_str(), v.as_str())))
             .stdin(Stdio::null())
             // Its own group, so sleep, waking and quitting reach the game
             // and gptokeyb as well as the script.
