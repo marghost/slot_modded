@@ -52,6 +52,9 @@ hides it too. Ports run on slot thanks to [slot-pico](https://github.com/keeponj
 
 <img src="https://github.com/marghost/gen1recomp_slot_modded/raw/main/docs/screenshots/battle-3d.png" width="60%" alt="A Pokémon Red battle in gen1recomp on the RG35XXSP: Charmander against Rattata on a 3D voxel field, with the classic battle menu">
 
+**Coming from the original slot?** It has no Ports shelf, so it can't run gen1recomp. Copy this fork over it first:
+your games, saves and settings stay. See [Update from an older slot or slot_modded](#update-from-an-older-slot-or-slot_modded).
+
 **Get it in one press.** The Ports shelf has a **Get gen1recomp** cart. Press **A**, then **Install**, and slot does
 the rest over Wi-Fi: it downloads [gen1recomp](https://github.com/bryanthaboi/gen1recomp) from its creators, BOIS CLUB
 GAMES, with the extras tuned for the RG35XXSP, and opens it on its GAMES page so you can pick the games to import.
