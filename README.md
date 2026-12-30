@@ -26,7 +26,7 @@ work as before, but this fork is not tested on them.
 
 [User guide](https://slot-cfw.fyi) · [Changelog](CHANGELOG.md) · [Wiki](https://github.com/marghost/slot_modded/wiki)
 
-# 🚢 New: PortMaster ports
+# 🚢 New: PortMaster ports is now included in this mod!
 
 Play PC and indie games ported by [PortMaster](https://portmaster.games) straight from slot's shelf, like carts.
 Hundreds of them are free and ready to run; the others need files from a copy of the game you own. Ports install over
@@ -54,31 +54,16 @@ hides it too. Ports run on slot thanks to [slot-pico](https://github.com/keeponj
 <img src="https://github.com/marghost/gen1recomp_slot_modded/raw/main/docs/screenshots/battle-3d.png" width="60%" alt="A Pokémon Red battle in gen1recomp on the RG35XXSP: Charmander against Rattata on a 3D voxel field, with the classic battle menu">
 </p>
 
-**Coming from the original slot?** It has no Ports shelf, so it can't run gen1recomp. Copy this fork over it first:
-your games, saves and settings stay. See [Update from an older slot or slot_modded](#update-from-an-older-slot-or-slot_modded).
+**Coming from the original slot?** It doesn't support PortMaster, so it can't run gen1recomp. Copy this fork over it first:
+your games, saves and settings are safe. See [Update from an older slot or slot_modded](#update-from-an-older-slot-or-slot_modded).
 
-**Get it in one press.** The Ports shelf has a **Get gen1recomp** cart. Press **A**, then **Install**, and slot does
-the rest over Wi-Fi: it downloads [gen1recomp](https://github.com/bryanthaboi/gen1recomp) from its creators, BOIS CLUB
-GAMES, with the extras tuned for the RG35XXSP, and opens it on its GAMES page so you can pick the games to import.
-Press **Y** first to add the community QoL mods (**X** shows what they do). Gen 1 and 2 games import in seconds; a
-Gen 3 game takes 6 to 10 minutes, so import the ones you'll play.
+**One press install.** When you finished the install of PortMaster on the Ports shelf (Just start PortMaster), you get a new cart on the Ports shelf named **Get gen1recomp**. Press **A**, then **Install**, and slot does the rest over Wi-Fi: it downloads [gen1recomp](https://github.com/bryanthaboi/gen1recomp) from its creators, BOIS CLUB
+GAMES, with the extras tuned for the RG35XXSP, and then opens the import menu so you can pick the right games to import.
+Press **Y** first to add the community QoL mods (**X** shows what they do). 
 
-Afterwards the cart is **gen1recomp Tools**: update gen1recomp, import more games, or turn the QoL mods on or off.
+After the install process, the cart is renamed **gen1recomp Tools**.  From it, you can : update gen1recomp, import more games, or turn the QoL mods on or off.
 
-With [gen1recomp_slot_modded](https://github.com/marghost/gen1recomp_slot_modded), every Pokémon game you import gets
-its own cart on the Ports shelf. Press **A** on Pokémon Red and you're in Pokémon Red: no launcher, no menu in between.
-Quit, and you're back on the shelf.
-
-And the carts look the part: a red Game Boy cart for Red, a glittery Game Boy Color cart for Crystal, a see-through
-GBA cart for FireRed. Any port can do this with two lines inside `attr` in its `port.json`:
-
-```json
-"slot_cart": "gb",
-"slot_shell": "c72129 solid"
-```
-
-`slot_cart` is the cart (`gb`, `gbc` or `gba`). `slot_shell` is the plastic: a colour, then `solid`, `clear` or
-`glitter`.
+From there, just go back to the Port Shelf (were is PortMaster), your imported games will be there.
 
 # Documentation - [The Wiki](https://github.com/marghost/slot_modded/wiki)
 
