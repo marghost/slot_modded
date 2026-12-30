@@ -3,6 +3,20 @@
 Fork versions read `v<slot version>-mod.<feature>.<update>`: the first mod number goes up with new fork features, the
 second with upstream merges, fixes and small changes.
 
+## Unreleased (marghost fork)
+
+Written by Claude Opus (AI), see the [Fork AI Disclosure](README.md#fork-ai-disclosure):
+
+- **Get gen1recomp in one press**: a **Get gen1recomp** cart on the Ports shelf installs
+  [gen1recomp_slot_modded](https://github.com/marghost/gen1recomp_slot_modded) over Wi-Fi. gen1recomp and SuperVoxel69
+  come straight from their creators' own releases, every file is checked before it goes in, and your saves are kept.
+  Y adds the community QoL mods, X lists them. Then gen1recomp opens on its GAMES page to import your games.
+- Afterwards the cart is **gen1recomp Tools**: **Update**, **Import Games** and a **QoL Mods** switch. New game carts
+  show up on the shelf as soon as gen1recomp closes, no restart.
+- The cart hides in Kid Mode and on cards with fewer than 2 other games. Delete it and it stays gone.
+- A port with no label art now shows its name in slot's usual label font, not handwriting.
+- To update, replace `System/slot`.
+
 ## [1.16.2-mod.4.0](https://github.com/marghost/slot_modded/releases/tag/v1.16.2-mod.4.0) (marghost fork)
 
 Written by Claude Opus (AI), see the [Fork AI Disclosure](README.md#fork-ai-disclosure):

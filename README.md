@@ -50,6 +50,14 @@ hides it too. Ports run on slot thanks to [slot-pico](https://github.com/keeponj
 
 ## 🎮 Pokémon straight from the shelf
 
+**Get it in one press.** The Ports shelf has a **Get gen1recomp** cart. Press **A**, then **Install**, and slot does
+the rest over Wi-Fi: it downloads [gen1recomp](https://github.com/bryanthaboi/gen1recomp) from its creators, BOIS CLUB
+GAMES, with the extras tuned for the RG35XXSP, and opens it on its GAMES page so you can pick the games to import.
+Press **Y** first to add the community QoL mods (**X** shows what they do). Gen 1 and 2 games import in seconds; a
+Gen 3 game takes 6 to 10 minutes, so import the ones you'll play.
+
+Afterwards the cart is **gen1recomp Tools**: update gen1recomp, import more games, or turn the QoL mods on or off.
+
 With [gen1recomp_slot_modded](https://github.com/marghost/gen1recomp_slot_modded), every Pokémon game you import gets
 its own cart on the Ports shelf. Press **A** on Pokémon Red and you're in Pokémon Red: no launcher, no menu in between.
 Quit, and you're back on the shelf.
@@ -95,6 +103,7 @@ Everything technical lives in the wiki, one page per topic all the documentation
 | **BaseOS updates only** | MENU → System → **Check for Updates** updates BaseOS, never slot: the built-in slot update would replace this fork with the original slot. Update slot from this page instead |
 | **`_modded` boot logo** | Gamebit → Customization → Boot Logo shows it as the default; **Use slot_modded logo** brings it back |
 | **PortMaster ports** | A **Ports** shelf: press A on the **PortMaster** cart to install ports over Wi-Fi, then play them like carts. Hold MENU to quit a port; a port left asleep past Lid Power Off quits and the console powers off. The first port downloads the ports runtime once (~37 MB, Wi-Fi). 64-bit ports only. Hide the PortMaster cart: MENU → Shelf → **PortMaster Cart** |
+| **Get gen1recomp** | Ports shelf: press A on **Get gen1recomp**, then **Install** (Wi-Fi). It sets up gen1recomp and lets you pick your Pokémon games. Later the cart becomes **gen1recomp Tools** for updates, more games and the QoL mods. See [Pokémon straight from the shelf](#-pokémon-straight-from-the-shelf) |
 | **Pokémon straight from the shelf** | With [gen1recomp_slot_modded](https://github.com/marghost/gen1recomp_slot_modded), each Pokémon game gets its own cart: press A and you're in the game, no launcher. The carts look like the real ones. See [Pokémon straight from the shelf](#-pokémon-straight-from-the-shelf) |
 
 # Try this fork on your device
