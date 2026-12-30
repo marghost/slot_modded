@@ -48,7 +48,7 @@ Wi-Fi from the handheld itself: no PC needed.
 Good to know: 64-bit ports only (32-bit ones go back to the shelf). Tested on the RG35XXSP. Hide the PortMaster cart with MENU → Shelf → **PortMaster Cart**; Kid Mode
 hides it too. Ports run on slot thanks to [slot-pico](https://github.com/keeponjammin/slot-pico) by keeponjammin.
 
-## 🎮 Pokémon straight from the shelf
+## 🎮 GEN1RECOMP for the RGP35XXSP
 
 **Get it in one press.** The Ports shelf has a **Get gen1recomp** cart. Press **A**, then **Install**, and slot does
 the rest over Wi-Fi: it downloads [gen1recomp](https://github.com/bryanthaboi/gen1recomp) from its creators, BOIS CLUB
